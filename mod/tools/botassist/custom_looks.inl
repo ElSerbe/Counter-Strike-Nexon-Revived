@@ -499,7 +499,7 @@ static void ClPetFrame(void* e, ClThing& t, float dt)
         t.walking = walking;
         ClAnim(v, walking ? d.walk : d.idle);
     }
-    if (d.shot && now >= t.shotAt && F<float>(Vars(e), EV_MAXSPEED) > 1.0f)
+    if (d.shot && now >= t.shotAt && (F<float>(Vars(e), EV_MAXSPEED) > 1.0f || !CgRoundWaits()))
     {
         t.shotAt = now + (std::max)(0.2f, d.shot->rate);
         V3 from = t.pos + V3{ 0, 0, d.fly ? 0.0f : 18.0f };

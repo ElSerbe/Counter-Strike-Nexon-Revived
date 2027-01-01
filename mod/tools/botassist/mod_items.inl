@@ -220,6 +220,8 @@ static void MiHeldBack(void* e, unsigned char* w) // not sold: it stays
 // Those modes hand a dead player's weapons back when they're up again, by their in-game number: a mod's gun came back as the weapon
 // it rides on, a plain K1A for a K1A Deimos (#353). So what each person carries of the mods' is remembered, a slot at a time, and what
 // comes back in the first moments of a life is that again (the primary weapon: CgLookAt, custom_guns.inl, which looks first).
+// The zombie modes do it too, when a round begins, with who was a zombie or a hero in the last one: an Eclipse Shifter came back as the
+// Desert Eagle it rides on, now and then (#449).
 struct MiKept
 {
     std::string name, gun[5]; // the player's, and the mods' guns in slots 1 to 4
@@ -268,7 +270,7 @@ static void MiForget(int i, int carrier) // the game's own was bought instead
 // the mods' gun they had in that slot before they died; "": none
 static std::string MiKeptGun(int i, int slot)
 {
-    if (i < 1 || i > 64 || !CoopMode())
+    if (i < 1 || i > 64 || !(CoopMode() || ZombieMode(GameMode())))
         return "";
     if (g_miKept[i].level != g_nav.level || g_miKept[i].name != g_cgPlayers[i].name)
     {
@@ -281,6 +283,14 @@ static std::string MiKeptGun(int i, int slot)
 static bool MiArriving(int i) // just come from the scenario's last map
 {
     return i > 0 && i < 65 && CoopMode() && g_miKept[i].level == g_nav.level && g_miKept[i].name == g_cgPlayers[i].name && Now() < g_miKept[i].until;
+}
+
+// what somebody has now may be what the game handed out, not a choice of theirs
+static bool MiFresh(int i)
+{
+    float now = Now();
+    auto lately = [&](float at) { return now >= at && now < at + 2.0f; };
+    return lately(g_cgPlayers[i].aliveAt) || MiArriving(i) || (ZombieMode(GameMode()) && (lately(g_cgHumanAt[i]) || CgFreezeTime()));
 }
 
 static void MiKeepGrenade(int i, unsigned char* pl, MiKept& k, const char* name)
@@ -324,7 +334,7 @@ static void MiKeepFrame()
     }
     level = g_nav.level;
     next = now + 0.1f;
-    bool coop = CoopMode();
+    bool coop = CoopMode(), zombies = ZombieMode(GameMode());
     for (int i = 1; i < 65; i++)
     {
         void* e = CgPerson(i);
@@ -351,10 +361,10 @@ static void MiKeepFrame()
         // Everywhere: the grenade somebody chose. The zombie modes hand out others when the infection starts and in their supply boxes, by
         // the class of the game's: a mod's was the plain HE from then on (#411). Until they buy another one of the game's (MiForget)
         MiKeepGrenade(i, pl, k, name);
-        if (!coop)
+        if (!coop && (!zombies || pl[0x2166]))
             continue;
         k.knife = g_cw[i].def >= 0 && g_cw[i].def < (int)g_cwDefs.size() ? g_cwDefs[g_cw[i].def].id : now < k.until ? k.knife : "";
-        bool fresh = now < s.aliveAt + 2.0f || now < k.until;
+        bool fresh = coop ? now < s.aliveAt + 2.0f || now < k.until : MiFresh(i);
         for (int slot = 1; slot < 4; slot++)
         {
             std::string has;
@@ -373,7 +383,7 @@ static void MiKeepFrame()
                 if (d >= 0)
                     has = g_cgDefs[d].base.id;
             }
-            if (!fresh || !has.empty())
+            if ((coop && !fresh) || !has.empty()) // (a hero has none of theirs, and gets them back in the next round)
                 k.gun[slot] = has;
         }
     }

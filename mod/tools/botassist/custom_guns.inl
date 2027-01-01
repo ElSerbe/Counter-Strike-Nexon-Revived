@@ -1457,10 +1457,23 @@ static int CgMagazineSize(const CgDef& g, unsigned char* w)
 
 // Whether everybody still stands where they came in, the round not begun (the rules' +0x27c). A speed of 1 alone isn't it: a Heavy
 // Zombie's trap holds people like that too, and an Eclipse Shifter didn't fire in one, while the game's own guns do (#407)
-static bool CgRoundWaits()
+static bool CgFreezeTime()
 {
     unsigned char* rules = *(unsigned char**)(0x121d3ec4 + g_mpDelta);
     return !rules || !Readable(rules, 0x280) || rules[0x27c] != 0;
+}
+// and nobody else moves either: in Zombie Scenario somebody caught by a zombie still lost what their gun does (#449)
+static bool CgRoundWaits()
+{
+    if (!CgFreezeTime())
+        return false;
+    for (int i = 1; i <= 64; i++)
+    {
+        void* e = SfPlayerAt(i);
+        if (e && Alive(e) && F<float>(Vars(e), EV_MAXSPEED) > 1.0f)
+            return false;
+    }
+    return true;
 }
 // The carrier's attacks are held back the way the knives' are (custom_weapons.inl: the timers kept at a second, which the
 // client's own prediction needs apart: custom_guns_client.inl), and the buttons are read here. With only an "altShot", the gun keeps the game's
@@ -1826,7 +1839,8 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
 // (player +0x1c1c): a mode that gives it back by its class.
 static std::string MiGunOf(int item);
 static std::string MiKeptGun(int i, int slot);
-static bool MiArriving(int i);
+static bool MiFresh(int i);
+static float g_cgHumanAt[65]; // when somebody stopped being a zombie
 static void CgLookAt(void* e, int i, unsigned char* p)
 {
     CgPlayer& s = g_cgPlayers[i];
@@ -1834,16 +1848,20 @@ static void CgLookAt(void* e, int i, unsigned char* p)
     if (alive && !s.alive)
         s.aliveAt = Now();
     s.alive = alive;
+    static bool zombie[65];
+    if (zombie[i] && !p[0x2166])
+        g_cgHumanAt[i] = Now();
+    zombie[i] = p[0x2166] != 0;
     unsigned char* w = alive ? ItemHandle(p + PLAYER_ITEMS + 16) : nullptr;
     void* it = CgEdict(w);
     if (!it || CgTagOf(it))
         return;
     std::string id;
-    if (Now() - s.aliveAt < 2 || MiArriving(i))
+    if (MiFresh(i))
     {
         id = MiGunOf(*(int*)(p + 0x1c1c));
         if (id.empty())
-            id = MiKeptGun(i, 1); // (the co-op modes: that isn't theirs, #353)
+            id = MiKeptGun(i, 1); // (the co-op and the zombie modes: that isn't theirs, #353)
     }
     int d = id.empty() ? -1 : CgFind(id);
     bool back = d >= 0 && g_cgDefs[d].base.ready && CgIsCarrier(w, g_cgDefs[d].carrier);

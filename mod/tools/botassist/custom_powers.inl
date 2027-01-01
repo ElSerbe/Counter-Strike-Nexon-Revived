@@ -697,7 +697,7 @@ static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, uns
         }
     }
     // (held, one after another, unless the mod says "automatic": false; that it has no ammunition is said once a press)
-    if (!((shot->automatic && !(shot->rounds && s.rounds < shot->cost) ? buttons : pressed) & CG_IN_RELOAD) || now < s.nextAttack || now < s.nextSpecial || F<float>(Vars(e), EV_MAXSPEED) <= 1.0f)
+    if (!((shot->automatic && !(shot->rounds && s.rounds < shot->cost) ? buttons : pressed) & CG_IN_RELOAD) || now < s.nextAttack || now < s.nextSpecial || (F<float>(Vars(e), EV_MAXSPEED) <= 1.0f && CgRoundWaits()))
         return false;
     if (shot->rounds && s.rounds < shot->cost)
     {
