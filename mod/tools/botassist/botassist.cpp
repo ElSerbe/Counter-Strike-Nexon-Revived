@@ -4142,7 +4142,9 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
         TraceResult tr;
         float aimDist = Len(AimPoint(st.target) - eye);
         V3 shot = eye + Forward(st.pitch, st.yaw) * (aimDist + 96.0f);
-        Trace(eye, shot, bot, 0, tr);
+        // (from where it comes out of the teammates it's inside of: nine of them ringed by 39 zombies in one spot, where they can't step
+        // apart, took each other for the one in the way and never fired again; zs_rendezvous1, 2027-01-01)
+        Trace(SightOut(eye, shot, bot, st.target), shot, bot, 0, tr);
         onTarget = (tr.pHit && (tr.pHit == st.target ||
                                 (IsLivingMonster(tr.pHit) && !IsIgnored(ClassName(tr.pHit))))) ||
                    HsClearShotAt(st.target, tr, aimDist + 96.0f, aimDist);
@@ -4177,7 +4179,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
     {
         TraceResult tr;
         float td = Len(AimPoint(st.target) - eye);
-        Trace(eye, eye + Forward(st.pitch, st.yaw) * td, bot, 0, tr);
+        const V3 shot = eye + Forward(st.pitch, st.yaw) * td;
+        Trace(SightOut(eye, shot, bot, st.target), shot, bot, 0, tr);
         keepFiring = tr.flFraction > 0.6f && !(tr.pHit && IsHuman(tr.pHit)) &&
                      !(tr.pHit && (F<int>(Vars(tr.pHit), EV_FLAGS) & FL_FAKECLIENT));
     }
