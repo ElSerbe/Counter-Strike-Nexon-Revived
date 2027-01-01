@@ -488,6 +488,8 @@ static bool Alive(void* e)
 // Human Scenario: see modes/human_scenario.inl
 static bool HsIsEnemyClass(const char* classname);
 static float HsScanRadius();
+static bool DwMap();                         // modes/scenario_deep_water.inl
+static const float DW_SIGHT = 4000.0f;       // how far they look for monsters on a map with deep water: that one swims far out
 static bool HsFlying(void* e);
 static bool HsClearShotAt(void* target, const struct TraceResult& tr, float lineLength, float targetDist);
 static bool HsIsMissile(void* e);
@@ -1216,7 +1218,7 @@ static int NavBlockFixed(void* ent, bool report = true)
         return 0;
     unsigned char* v = Vars(ent);
     if (g_navFixedFrom.size() != g_nav.areas.size())
-        g_navFixedFrom.assign(g_nav.areas.size(), 0);
+        g_navFixedFrom.resize(g_nav.areas.size(), 0); // (the ladders' areas come after: what's closed already stays so)
     int added = 0;
     NavLinksThrough(ent, [&](int i, int dir, int j) {
         if (FyLinkFree(ent, i, dir, j))
@@ -1255,6 +1257,7 @@ static void NavFixedScan()
         g_nav.map.c_str(), things, links);
 }
 
+static void NavCliffStart(); // nav_cliffs.inl: climbs of the mesh nobody can make
 #include "nav_tough.inl" // glass and panels too tough to break on the way
 
 static bool NavBlockDoor(const char* cls)
@@ -1296,6 +1299,7 @@ static void NavBlockPrune(float now)
 {
     NavBlockStart();
     NavFixedScan();
+    NavCliffStart();
     NavToughPrune();
     if (g_navBlocked.empty())
         return;
@@ -1685,6 +1689,8 @@ struct NavLink
 };
 static const int LINK_JUMP_FAILS = 2;
 static std::vector<NavLinkPoint> g_linkPoints;
+static std::vector<V3> g_navWalls; // "wall x y z" of <map>.links: what the mesh has there for floor is something in the way
+#include "nav_cliffs.inl" // climbs of the mesh nobody can make, and those walls
 static std::vector<NavLink> g_links;
 
 static int g_laddersLevel = -1;
@@ -2644,6 +2650,7 @@ static bool CoopUnstick(void* bot, BotState& st, V3 pos); // scenario_orders.inl
 static bool HuntGoal(void* bot, BotState& st, V3 pos, V3& goal); // scenario_orders.inl
 static bool BlastAway(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove); // modes/scenario_blast.inl
 static bool BlastAt(V3 goal);
+static void DwGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove, float now); // modes/scenario_deep_water.inl
 static void HsTargetBots(DWORD delta);                          // modes/human_scenario.inl
 static bool CoopMode();
 #include "key_binds.inl" // the console's bind, with any command
@@ -3178,6 +3185,9 @@ static V3 AimPoint(void* target)
     V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
     V3 p = (lo + hi) * 0.5f;
     float height = hi.z - lo.z;
+    if (height > 600.0f && hi.x - lo.x > height * 0.9f && hi.y - lo.y > height * 0.9f)
+        return p; // a ball of a box around what swims or flies (Rendezvous 3's shark: 2000 each way): 60 above its "feet" was
+                  // under the sea's floor, and nobody ever fired at it (#442)
     if (height > TALL_TARGET && !HsFlying(target))
     {
         p.z = lo.z + TALL_AIM;
@@ -3921,6 +3931,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
     const float reach = EqReach(bot); // (a saw, a flamethrower...: equipment_guns.inl)
     if (!blast && !escaping && EqCharge(bot, st, leader, reach, goal, arrive))
         wantMove = true;
+    if (!blast)
+        DwGoal(bot, st, pos, goal, arrive, wantMove, now);
     if (!blast && wantMove && BlastAt(goal))
         goal = pos, wantMove = false; // (it waits outside)
 
@@ -7843,6 +7855,7 @@ static bool OmDriven(void* bot); // other_goals.inl
 
 static void GiveOrder(Order order, void* by, const std::vector<void*>* only); // (below)
 #include "modes/scenario_orders.inl"
+#include "modes/scenario_deep_water.inl" // the co-op modes: out of deep water
 #include "modes/scenario_left_behind.inl" // the co-op modes: bots far behind come along
 #include "modes/scenario_result.inl" // the scenarios' own result window
 #include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
@@ -8111,6 +8124,7 @@ static void GameNavFrame()
     NavFixedScan();
     if (g_navFixedScanLevel != g_nav.level)
         return;
+    NavCliffStart();
     g_gameNavLevel = g_nav.level;
     g_gameNavHead = list->head;
     int base = (int)g_navBaseAreas;
@@ -10450,6 +10464,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         __try { BunnyHop(fakeclient, *dbg, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice)
         __try { LedgeJump(fakeclient, *dbg, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0)
+        __try { DwStep(fakeclient, *dbg, aim, fwd, side, up, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { TrapStep(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)

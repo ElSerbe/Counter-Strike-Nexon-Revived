@@ -673,6 +673,7 @@ static void LinksLoad(const std::string& map)
 {
     g_linkPoints.clear();
     g_links.clear();
+    g_navWalls.clear();
     g_ladderRules.clear();
     g_linkLast = g_linkPrev = -1;
     LinksChanged();
@@ -691,6 +692,8 @@ static void LinksLoad(const std::string& map)
         k.learned = learned;
         if (sscanf(line, "point %f %f %f", &p.pos.x, &p.pos.y, &p.pos.z) == 3)
             g_linkPoints.push_back(p);
+        else if (sscanf(line, "wall %f %f %f", &p.pos.x, &p.pos.y, &p.pos.z) == 3)
+            g_navWalls.push_back(p.pos);
         else if (sscanf(line, "link %d %d %15s %15s", &k.a, &k.b, kind, extra) >= 3 && (k.kind = LinkKindOf(kind)) >= 0 &&
                  k.a >= 0 && k.b >= 0 && k.a < (int)g_linkPoints.size() && k.b < (int)g_linkPoints.size() && k.a != k.b)
         {
@@ -734,6 +737,8 @@ static bool LinksSave()
                 fprintf(f, " speed %.0f", k.speed);
             fprintf(f, "\n");
         }
+    for (const V3& w : g_navWalls)
+        fprintf(f, "wall %.1f %.1f %.1f\n", w.x, w.y, w.z);
     for (auto& r : g_ladderRules)
         fprintf(f, "ladder %.1f %.1f %.1f %s\n", r.at.x, r.at.y, r.at.z, LADDER_WAY_NAMES[r.way]);
     fclose(f);

@@ -70,7 +70,7 @@ static void HsTargetBots(DWORD delta)
 
 static float HsScanRadius()
 {
-    return GameMode() == MODE_HS ? max(cfg.radius, HS_SCAN_RADIUS) : cfg.radius;
+    return GameMode() == MODE_HS ? max(cfg.radius, HS_SCAN_RADIUS) : DwMap() ? max(cfg.radius, DW_SIGHT) : cfg.radius;
 }
 
 static bool HsFlying(void* e)

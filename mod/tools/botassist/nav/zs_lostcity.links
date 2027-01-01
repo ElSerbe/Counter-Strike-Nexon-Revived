@@ -1,0 +1,20 @@
+; zs_lostcity: the corner of the scrapped car (#441). The game's mesh takes the car for floor and goes up the rocks where there are 61
+; units to climb; people walk up the car (256 to 328) and on to the deck, or jump by the rock of 357
+wall -125.0 607.0 256.0
+point -6.0 600.0 256.0
+point -72.0 604.0 294.0
+point -150.0 600.0 328.0
+point -150.0 545.0 328.0
+point -222.0 496.0 331.0
+point -72.0 557.0 296.0
+point 22.0 538.0 320.0
+point 56.0 538.0 358.0
+point 64.0 512.0 392.0
+link 0 1 walk
+link 1 2 walk
+link 2 3 walk
+link 3 4 walk
+link 1 5 walk
+link 5 6 jump
+link 6 7 jump
+link 7 8 jump oneway
