@@ -30,6 +30,40 @@ stock bot_free(id)
 	if (g_botReach[id] > 0.0)
 		g_botReach[id] = 0.0, g_botsChanged = true
 
+// a round that's nearly over: once a side has `most` or fewer left, the other side's AI players go and look for them (each for the nearest,
+// and only to the area they are in: from there on they search as they like), and those last ones stay as they were. Once a second.
+stock bots_close_in(most, Float:area = 650.0)
+{
+	new left[3]
+	for (new id = 1; id <= MaxClients; id++)
+		if (is_user_alive(id) && 1 <= get_user_team(id) <= 2)
+			left[get_user_team(id)]++
+	for (new id = 1; id <= MaxClients; id++)
+	{
+		if (!is_user_connected(id) || !is_user_bot(id))
+			continue
+		new team = get_user_team(id), foe, Float:least = 1.0e9, Float:me[3], Float:at[3], Float:there[3]
+		if (is_user_alive(id) && 1 <= team <= 2 && 0 < left[3 - team] <= most)
+		{
+			pev(id, pev_origin, me)
+			for (new e = 1; e <= MaxClients; e++)
+			{
+				if (!is_user_alive(e) || get_user_team(e) != 3 - team)
+					continue
+				pev(e, pev_origin, at)
+				new Float:far_off = get_distance_f(me, at)
+				if (far_off < least)
+					least = far_off, foe = e, there = at
+			}
+		}
+		// (where they were a while ago: only told again once they've left that area)
+		if (!foe)
+			bot_free(id)
+		else if (g_botReach[id] != area || get_distance_f(there, g_botAt[id]) > area)
+			bot_goal(id, there, area, 0)
+	}
+}
+
 // nobody of the AI attacks them / they attack nobody
 stock leave_alone(id, bool:on)
 	set_peace(0, id, on)

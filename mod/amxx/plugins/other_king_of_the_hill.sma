@@ -76,7 +76,7 @@ next_hill()
 		return
 	if (g_num)
 	{
-		new next = random(g_num)
+		new next = g_on ? random(g_num) : 0 // (the first one is the most even of them)
 		if (next == g_place)
 			next = (next + 1) % g_num
 		g_place = next

@@ -153,7 +153,12 @@ public round_second(left)
 		tell(0, 255, 90, 40, 0.24, 2.5, "There's a new bomb!")
 	}
 	bots()
+	set_task(0.5, "chase")
 }
+
+public chase()
+	if (g_roundState == R_PLAY && g_has)
+		bots()
 
 bots()
 {
@@ -180,7 +185,13 @@ bots()
 			}
 			if (who)
 			{
+				// (a second goes by until the next order: to where they will be, not to where they were)
+				new Float:goes[3]
 				pev(who, pev_origin, at)
+				pev(who, pev_velocity, goes)
+				new Float:ahead = floatmin(0.7, best / 400.0)
+				at[0] += goes[0] * ahead
+				at[1] += goes[1] * ahead
 				bot_goal(id, at, 30.0, 3)
 			}
 		}

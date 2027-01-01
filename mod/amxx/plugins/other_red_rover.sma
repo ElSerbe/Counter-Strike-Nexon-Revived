@@ -16,10 +16,14 @@ public plugin_init()
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	set_task(1.0, "watch", 0, "", 0, "b")
+	bots_ready()
 }
 
 public plugin_end()
+{
+	bots_forget()
 	forget_all()
+}
 
 public client_putinserver(id)
 {
@@ -149,6 +153,7 @@ public watch()
 	else if (t + ct > 1)
 	{
 		alone()
+		bots_close_in(2)
 		if (!g_rest && --g_left <= 0)
 			over("The time is over!")
 	}

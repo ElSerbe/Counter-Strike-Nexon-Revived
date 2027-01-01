@@ -65,6 +65,7 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Kill Confirmed | Team Deathmatch | A kill only counts when somebody of your side takes the coin it leaves. The other side can take it too, and then it's worth nothing. |
 | Instagib | Team Deathmatch | A ray gun for everybody: one hit kills, and the ammunition never ends. |
 | Harvester | Team Deathmatch | Each kill leaves a skull. Take the enemy's to their base: the more you bring at once, the more each is worth. |
+| Payload | Team Deathmatch | A bomb on wheels in the middle of the map: walk beside it and it rolls to the other side's base. It stops with an enemy beside it. |
 | Red Rover | Team Deathmatch | Whoever dies changes side. A side is left with nobody and the round ends; the one with the most kills wins. |
 | Clan Arena | Team Deathmatch | One life a round, and everybody has the same weapons and 200 health. The last side standing wins. |
 | Freeze Tag | Team Deathmatch | Nobody dies: they freeze. Stay next to a frozen friend and they're back. The side that freezes the whole other one wins. |

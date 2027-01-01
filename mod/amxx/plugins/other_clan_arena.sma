@@ -66,6 +66,7 @@ public hurt_after(victim, with, attacker, Float:damage, bits)
 public round_second(left)
 {
 	new t = count_side(1, true), ct = count_side(2, true)
+	bots_close_in(left < 60 ? 32 : 2) // (in the last minute nobody waits any more)
 	if (!t || !ct)
 		ends(t, ct)
 }

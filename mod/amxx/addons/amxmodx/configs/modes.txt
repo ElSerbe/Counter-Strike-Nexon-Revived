@@ -30,6 +30,7 @@ other_capture_the_flag | 2 | Capture the Flag | Take the other side's flag home,
 other_instagib | 2 | Instagib | One hit kills, wherever it hits. The ray never runs out. | 23
 other_red_rover | 2 | Red Rover | Whoever is killed changes sides, until one side has nobody left. | 57
 other_harvester | 2 | Harvester | Take the skulls of the enemies who die to their own base. The more together, the better. | 56
+other_payload | 2 | Payload | A bomb on wheels: walk beside it and it rolls to the other side's base. | 56
 other_kill_confirmed | 2 | Kill Confirmed | A kill counts when somebody of your side takes the coin it leaves. | 25
 other_last_stand | 2 | Last Stand | Hold out together against waves that never stop getting stronger. | 28 | | 5 50 15 5 | none
 other_predator | 2 | Predator | One player hunts the others, almost invisible. Kill it, or live until the rescue comes. | 58 | | 3 21 5 2 | drawn
