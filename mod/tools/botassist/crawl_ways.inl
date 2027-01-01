@@ -113,7 +113,7 @@ static int CrawlWhere(const CrawlWay& w, V3 feet)
 }
 
 static V3 CrFeet(void* e, V3 at) { return at - V3{ 0, 0, (F<int>(Vars(e), EV_FLAGS) & FL_DUCKING) ? 18.0f : 36.0f }; }
-static bool CrFoes(void* a, void* b) { return a != b && (GameMode() == 1 || TeamOf(a) != TeamOf(b)); }
+static bool CrFoes(void* a, void* b) { return a != b && (NoTeams() || TeamOf(a) != TeamOf(b)); }
 
 // who is inside and where they go; ten times a second
 static void CrawlTurns(CrawlWay& w, float now)

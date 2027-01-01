@@ -25,6 +25,7 @@ static void Beam(V3 a, V3 b, int r, int g, int bl, int life);
 static void* YourEdict();
 static bool HeldStill(void* e);
 static int GameMode();
+static bool NoTeams(); // everybody for himself: Deathmatch, and Gun Deathmatch without teams
 
 static void AiLog(const char* fmt, ...)
 {

@@ -149,7 +149,7 @@ static bool BeTarget(void* bot, BeBot& b, bool scenario, float now, V3& at)
     V3 me = Origin(bot), eye = Eye(bot);
     unsigned char* mine = (unsigned char*)PrivateOf(bot);
     int mode = GameMode();
-    bool zombies = ZombieMode(mode), ffa = mode == 1 || mode == 4;
+    bool zombies = ZombieMode(mode), ffa = NoTeams();
     struct Foe
     {
         void* e;

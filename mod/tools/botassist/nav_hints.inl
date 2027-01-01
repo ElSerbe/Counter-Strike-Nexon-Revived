@@ -143,7 +143,7 @@ static void HintAssign(float now)
     if (now < g_hintNext && g_hintNext - now < 1.0f)
         return;
     g_hintNext = now + 0.5f;
-    bool rounds = BombRoundsMode(GameMode()), ffa = GameMode() == 1 || GameMode() == 4;
+    bool rounds = BombRoundsMode(GameMode()), ffa = NoTeams();
     int team[3] = {}, sent[3] = {};
     for (auto& kv : g_hintBots)
         if (now - kv.second.lastAt < 1.0f && kv.second.team >= 1 && kv.second.team <= 2)

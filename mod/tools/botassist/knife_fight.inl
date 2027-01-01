@@ -46,7 +46,7 @@ static bool KnifeFight(void* bot, BotState& st, float* aim, float& fwd, float& s
     if (!room && now - gb->bornAt < 5.0f)
         return false; // (it hasn't bought yet)
     KfBot& k = g_kfBots[bot];
-    bool ffa = mode == 1 || mode == 4, newLife = now - gb->bornAt < 0.1f;
+    bool ffa = NoTeams(), newLife = now - gb->bornAt < 0.1f;
     if (newLife || k.seenAt > now || k.scanAt > now + 2.0f || k.huntAt > now + 10.0f)
         k = KfBot();
     V3 me = Origin(bot), eye = Eye(bot);

@@ -39,8 +39,8 @@ static const int GDM_TIERS[] = { 4, 6, 4, 4, 4, 6, 4, 4, 3, 3, 2, 5, 6, 3, 1, 3,
 static const int GDM_ROW = 0x24, GDM_KILLS = 0x2f88, GDM_LEVEL = 0x2f8c, GDM_WEAPON = 0x2f90;
 static const int GDM_EV_BUTTON = 0x1a4, GDM_ITEM_CLIP = 0x160; // entvars button (mp.dll's save table), weapon's clip
 static const float GDM_DEAD_HELD = 4.0f;
-static const int GDM_DEAD_PRESSES = 4, GDM_DEAD_SHOTS = 40;
-static const float GDM_AIM_COS = 0.94f, GDM_CLOSE_AIM_COS = 0.5f; // ~20 deg cone (60 deg within 120 u) to count a shot
+static const int GDM_DEAD_PRESSES = 4, GDM_DEAD_SHOTS = 120, GDM_DEAD_PEOPLE = 3;
+static const float GDM_COUNT_RANGE = 700.0f, GDM_AIM_COS = 0.94f, GDM_CLOSE_AIM_COS = 0.5f; // ~20 deg cone (60 deg within 120 u) to count a shot
 
 struct GdmWeapon
 {
@@ -332,6 +332,7 @@ struct GdmUse
 {
     int shots = 0, hits = 0;
     bool fired = false;
+    std::set<int> by; // who fired them
 };
 static std::map<std::string, GdmUse> g_gdmUse; // weapon -> rounds fired and hits by everyone this match
 
@@ -390,10 +391,12 @@ static bool GdmInPool(const std::string& cls)
     return false;
 }
 
+// (not the far ones: on a big map 40 rounds at 2000 units can all miss, and the M4A1, the Galil and the FAMAS were taken out for it)
 static bool GdmAimingAtEnemy(void* shooter, int team, EntityOfIndexFn entOf, int maxClients)
 {
     if (team != 1 && team != 2)
         return false;
+    bool alone = NoTeams();
     unsigned char* sv = Vars(shooter);
     float pitch = F<float>(sv, EV_VANGLE), yaw = F<float>(sv, EV_VANGLE + 4);
     V3 eye = Eye(shooter);
@@ -408,11 +411,13 @@ static bool GdmAimingAtEnemy(void* shooter, int team, EntityOfIndexFn entOf, int
         if (!op || !(F<int>(Vars(o), EV_FLAGS) & FL_CLIENT) || !Alive(o) || !Readable(op, PLAYER_TEAM + 4))
             continue;
         int ot = *(int*)(op + PLAYER_TEAM);
-        if ((ot != 1 && ot != 2) || ot == team)
+        if ((ot != 1 && ot != 2) || (ot == team && !alone))
+            continue;
+        if (F<float>(Vars(o), 0x190) <= 0 || (F<int>(Vars(o), EV_FLAGS) & 0x40)) // (takedamage, god mode: nothing hurts whoever has just come back)
             continue;
         V3 d = Center(o) - eye;
         float len = Len(d);
-        if (len <= 1.0f)
+        if (len <= 1.0f || len > GDM_COUNT_RANGE)
             continue;
         float dot = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z;
         float need = len < 120.0f ? GDM_CLOSE_AIM_COS : GDM_AIM_COS;
@@ -420,6 +425,13 @@ static bool GdmAimingAtEnemy(void* shooter, int team, EntityOfIndexFn entOf, int
             return true;
     }
     return false;
+}
+
+// a weapon whose damage has been measured in somebody's hands
+static bool GdmKnown(const std::string& cls)
+{
+    auto it = g_wb.find(cls);
+    return it != g_wb.end() && it->second.sure > 0;
 }
 
 // every frame: the weapon in each player's hand, its clip and the trigger
@@ -474,7 +486,7 @@ static void GdmTrack()
             h.fired = true;
             u.fired = true;
             if (GdmAimingAtEnemy(e, *(int*)(p + PLAYER_TEAM), entOf, maxClients))
-                u.shots += (std::min)(5, h.clip - clip);
+                u.shots += (std::min)(5, h.clip - clip), u.by.insert(i);
         }
         h.clip = clip;
         int btn = F<int>(Vars(e), GDM_EV_BUTTON);
@@ -488,8 +500,9 @@ static void GdmTrack()
         h.down = attack;
         if (!h.fired && !u.fired && !u.hits && h.held >= GDM_DEAD_HELD && h.presses >= GDM_DEAD_PRESSES)
             GdmBroken(cls, "fires nothing (4 s of trigger with rounds in the clip, not one used)");
-        else if (u.shots >= GDM_DEAD_SHOTS && !u.hits && !g_wbOrig.empty())
-            GdmBroken(cls, "hurts nobody (40 rounds fired at visible enemies, not one hit)");
+        // (one bot alone can miss 40 rounds in a row: the AK-47 was taken out for it. And one the balance has measured does hurt)
+        else if (u.shots >= GDM_DEAD_SHOTS && (int)u.by.size() >= GDM_DEAD_PEOPLE && !u.hits && !g_wbOrig.empty() && !GdmKnown(cls))
+            GdmBroken(cls, "hurts nobody (120 rounds of several players at visible enemies, not one hit)");
     }
 }
 
@@ -541,6 +554,7 @@ static void GdmDrawRows(unsigned char* rules, int offset)
     }
 }
 
+static void FfaHookServer(); // gun_deathmatch_ffa.inl
 static void GdmWatch()
 {
     static float next = 0;
@@ -566,6 +580,7 @@ static void GdmWatch()
     }
     GdmHookGive();
     GdmHookFalloff();
+    FfaHookServer();
     unsigned char* rules = *(unsigned char**)(MP_GAMERULES + g_mpDelta);
     GdmApplySet(rules);
     GdmTrack();
@@ -595,9 +610,10 @@ static std::map<void*, GdmBot> g_gdmBots;
 static void GdmPickTarget(void* bot, GdmBot& z, V3 me, V3 eye, int team)
 {
     float bestSeen = 1e9f, best = 1e9f;
+    bool alone = NoTeams();
     std::map<void*, int> hunted; // who the team already goes for
     for (auto& kv : g_gdmBots)
-        if (kv.first != bot && kv.second.team == team && kv.second.target)
+        if (kv.first != bot && (alone || kv.second.team == team) && kv.second.target)
             hunted[kv.second.target]++;
     void* seen = nullptr;
     void* any = nullptr;
@@ -605,7 +621,7 @@ static void GdmPickTarget(void* bot, GdmBot& z, V3 me, V3 eye, int team)
         if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
             return;
         unsigned char* q = (unsigned char*)PrivateOf(e);
-        if (!q || !Readable(q, 0x2170) || *(int*)(q + 0x6c) == team || (*(int*)(q + 0x6c) != 1 && *(int*)(q + 0x6c) != 2))
+        if (!q || !Readable(q, 0x2170) || (!alone && *(int*)(q + 0x6c) == team) || (*(int*)(q + 0x6c) != 1 && *(int*)(q + 0x6c) != 2))
             return;
         float d = Len(Origin(e) - me);
         auto others = hunted.find(e);
@@ -628,12 +644,13 @@ static void GdmPickTarget(void* bot, GdmBot& z, V3 me, V3 eye, int team)
 static void GdmPickVia(void* bot, GdmBot& z, V3 me, V3 target)
 {
     std::vector<V3> others;
+    bool alone = NoTeams(); // (away from everybody)
     ForEntitiesNear(me, 1e6f, [&](void* e) {
-        if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && TeamOf(e) == z.team)
+        if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && (alone || TeamOf(e) == z.team))
             others.push_back(Origin(e));
     });
     for (auto& kv : g_gdmBots)
-        if (kv.first != bot && kv.second.team == z.team && kv.second.hasVia)
+        if (kv.first != bot && (alone || kv.second.team == z.team) && kv.second.hasVia)
             others.push_back(kv.second.via);
     float bestScore = -1e9f;
     for (int tries = 0; tries < 16 && !g_nav.areas.empty(); tries++)

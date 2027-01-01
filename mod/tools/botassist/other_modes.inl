@@ -5,7 +5,7 @@
 // "jail_* jb_*"; the rounds, for a mode won by them: other_rounds.inl. All three can be left out)
 //
 // The create-room window's grid gets one more tile, "Other", at the end. It turns the page: the plugins' modes, and the way
-// back. Choosing one sets the game's mode under it and tells the server (POST /api/othermodes), which keeps it as an option of the
+// back. A mode whose sides are "ffa" has no plugin: it's the game's own with everybody against everybody. Choosing one sets the game's mode under it and tells the server (POST /api/othermodes), which keeps it as an option of the
 // room that is made next (CSNZ_Server's othermodes.h; the room's Extra Settings page shows it too). When the host's match
 // starts, the room's plugin goes to configs\plugins-mode.ini, which AMX Mod X reads besides plugins.ini, just before the
 // map loads. AMX Mod X itself is loaded then if it wasn't (amxx.inl): who doesn't play these modes never has it.
@@ -72,7 +72,7 @@ static void OmReadFile(const std::string& file)
         bool plain = part[0].size() <= 40;
         for (char c : part[0])
             plain = plain && (isalnum((unsigned char)c) || c == '_');
-        if (!plain || GetFileAttributesA(OmPath(("plugins\\" + part[0] + ".amxx").c_str()).c_str()) == INVALID_FILE_ATTRIBUTES)
+        if (!plain || (part[7] != "ffa" && GetFileAttributesA(OmPath(("plugins\\" + part[0] + ".amxx").c_str()).c_str()) == INVALID_FILE_ATTRIBUTES))
         {
             Log("Other modes: \"%s\" left out (%s)", part[2].c_str(), plain ? "its plugin isn't in the plugins folder" : "its plugin's name can only have letters, digits and _");
             continue;
@@ -441,6 +441,11 @@ static void OmBeforeMap()
             m = &o;
     if (!m && (!id.empty() || json.empty()))
         Log("Other modes: no plugin for this match (the room's: \"%s\", mode %d, %d bytes)", id.c_str(), JsonInt(json, "mode", -1), (int)json.size());
+    if (m && m->sides == "ffa") // (the game's own mode without its teams: no plugin. modes/gun_deathmatch_ffa.inl)
+    {
+        Log("Other modes: this match plays \"%s\"", m->name.c_str());
+        m = nullptr;
+    }
     static bool written = false;
     g_omPlaying = m != nullptr;
     g_omId = m ? m->id : "";

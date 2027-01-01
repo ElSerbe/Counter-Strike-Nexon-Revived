@@ -306,8 +306,7 @@ static bool PvpMode()
 
 static bool PvpFfa()
 {
-    int m = GameMode();
-    return m == 1 || m == 4;
+    return NoTeams();
 }
 
 template <class Fn> static void PvpForPlayers(V3 center, float radius, Fn fn)

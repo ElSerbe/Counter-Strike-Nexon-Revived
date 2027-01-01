@@ -225,6 +225,7 @@ static void SafeMpHudFrame();
 static void SafeCgGuestFrame();
 static void SafeMcMineFrame();
 static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original);
+static void InstallNoTeams(); // modes/gun_deathmatch_ffa.inl
 #include "crosshair_spread.inl"
 
 // the point the shots go to, by what the camera didn't turn
@@ -449,6 +450,7 @@ static void InstallViewOptions(HMODULE client)
     InstallScreenTexts();
     InstallScoreboardReady();
     InstallGiantTurn();
+    InstallNoTeams();
     InstallOwnEffects();
     InstallBulletHoles();
     bool kick = drawing && VcHook(VC_CALC_VIEW + g_vcClient, view, sizeof(view), 6, (void*)HookedVcCalcView, (void**)&g_vcCalcView);

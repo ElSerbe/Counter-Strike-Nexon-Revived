@@ -11,7 +11,7 @@ static bool g_passMates = false;
 
 static void PassMatesFrame()
 {
-    g_passMates = (g_roomOpts.passMates || (g_omPlaying && g_CVarGetFloat && g_CVarGetFloat("csnz_pass_mates") != 0)) && GameMode() != 1 && GameMode() != 4;
+    g_passMates = (g_roomOpts.passMates || (g_omPlaying && g_CVarGetFloat && g_CVarGetFloat("csnz_pass_mates") != 0)) && !NoTeams();
     static int told = -1;
     if (g_passMates && told != g_nav.level)
     {

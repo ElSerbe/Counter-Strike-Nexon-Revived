@@ -9,6 +9,8 @@
 ; The sides, over Team Deathmatch: nothing, and everybody plays on the side they chose in the room. "wish": the plugin decides how many there are
 ; of each, and the side of the room is what one would like to be (roles_wished, csnz_rounds.inc). "drawn": the plugin says who is what. "none":
 ; there are no sides, or everybody is on the same one. With these two the room shows one list of players.
+; "ffa": no plugin at all, the game's own mode with everybody against everybody (only for Gun Deathmatch, 22). The first word is then just its name here.
+game_gun_deathmatch_ffa | 22 | Gun Deathmatch: FFA | Gun Deathmatch without teams: everybody against everybody, a new weapon every few kills, and the last kill with a grenade. | 22 | | | ffa
 other_one_in_the_chamber | 1 | One in the Chamber | A pistol with one round, and a hit kills. Each kill gives you another round. | 22
 other_juggernaut | 1 | Juggernaut | One player has far more health. Kill the Juggernaut and you become the next one. | 57
 other_weapon_roulette | 1 | Weapon Roulette | Everyone has the same gun, and it changes every 30 seconds. | 40

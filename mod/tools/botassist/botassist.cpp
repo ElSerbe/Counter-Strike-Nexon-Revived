@@ -5223,6 +5223,21 @@ static DWORD SafeGameMode(int* out)
     }
 }
 
+// Gun Deathmatch has friendly fire only when it's the one without teams (modes/gun_deathmatch_ffa.inl)
+static bool g_gdmNoTeams = false;
+static bool SafeRoomFriendly()
+{
+    __try
+    {
+        void* room = g_GetRoom ? g_GetRoom() : nullptr;
+        return room && ((*(RoomIntFn**)room)[0xbc / 4](room, nullptr) & 0xff);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
 static int GameMode()
 {
     float now = Now();
@@ -5236,11 +5251,18 @@ static int GameMode()
         // that ask for modes 0 to 7 left it out
         if (mode == 23)
             mode = 3;
+        g_gdmNoTeams = mode == 22 && SafeRoomFriendly();
         if (mode != g_gameMode)
             Log("game mode %d%s", mode, mode >= 0 ? "" : " (unknown)");
         g_gameMode = mode;
     }
     return g_gameMode;
+}
+
+static bool NoTeams()
+{
+    int mode = GameMode();
+    return mode == 1 || mode == 4 || (mode == 22 && g_gdmNoTeams);
 }
 
 static bool CoopMode()
@@ -7965,6 +7987,7 @@ static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void*
 static DWORD VcDelta(HMODULE m);
 #include "translation.inl" // what's new here, in the player's language
 #include "view_options.inl" // less camera shake, the player's own crosshair
+#include "modes/gun_deathmatch_ffa.inl" // without teams (it hooks client.dll too)
 #include "server_places.inl" // a match's number of players after another one
 #include "model_boxes.inl" // no invisible box around the map's objects
 #include "mod_hands.inl"    // the hands of the mods' characters
@@ -9970,12 +9993,12 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
     // an enemy still in front of the aim
     V3 eye = Eye(bot);
     int team = TeamOf(bot);
-    bool ahead = false, seen = false;
+    bool ahead = false, seen = false, alone = NoTeams();
     ForEntitiesNear(eye, HOLD_RANGE, [&](void* e) {
         if (ahead || e == bot)
             return;
         int flags = F<int>(Vars(e), EV_FLAGS);
-        bool enemy = (flags & FL_CLIENT) ? Alive(e) && TeamOf(e) != team : IsLivingMonster(e);
+        bool enemy = (flags & FL_CLIENT) ? Alive(e) && (alone || TeamOf(e) != team) : IsLivingMonster(e);
         // a monster of the bot's own team (Metal Arena's robots, Human Scenario's soldiers): not an enemy
         if (enemy && !(flags & FL_CLIENT) && team && F<int>(Vars(e), EV_TEAM) == team)
             enemy = false;
@@ -12114,6 +12137,7 @@ static DWORD WINAPI Watcher(LPVOID)
             ShowGameUiCardParts(ui);
             FixGameUiFusion(ui);
             GuardGameUiTransfer(ui);
+            FfaResultWindow(ui);
             GuardGameUiNoMaps(ui); // missing_records.inl
             HookTaskbarButton(GAMEUI_VIP_PAGE, GAMEUI_VIP_RETURN, (void*)VipStub, &g_vipReturn, "VIP");
             HookTaskbarButton(GAMEUI_QUEST_PAGE, GAMEUI_QUEST_RETURN, (void*)MissionsStub, &g_questReturn, "Missions");

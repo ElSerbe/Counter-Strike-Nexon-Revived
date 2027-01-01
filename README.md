@@ -525,7 +525,7 @@ a room, `/additem <ID> <amount> <days>` puts one in your inventory (`/additem 14
 
 In *Create Room*, the last tile of the mode list, **Other**, opens a page with modes made with
 [AMX Mod X](mod/amxx/README.md) plugins: One in the Chamber, Juggernaut, Weapon Roulette, Scouts & Knives, Headhunter,
-Vampire and Explosive Finish. The plugin runs in the host's game, so the players who join don't need anything else. To use plugins of your own in the matches you host, turn on
+Vampire and Explosive Finish. **Gun Deathmatch: FFA** is there too: Gun Deathmatch without teams, with its weapon sets. The plugin runs in the host's game, so the players who join don't need anything else. To use plugins of your own in the matches you host, turn on
 **Server plugins (AMX Mod X)** in the launcher, under **More**.
 
 **Would you like to make one?** [The tutorial](docs/plugins-tutorial.md) starts from nothing: your first plugin in five minutes,

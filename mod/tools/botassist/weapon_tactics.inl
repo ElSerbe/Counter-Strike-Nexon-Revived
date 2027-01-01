@@ -323,8 +323,8 @@ static bool WtEnemies(void* bot, void* e, int team)
 {
     if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || OmSpares(bot, e))
         return false;
-    int mode = GameMode(), t = TeamOf(e);
-    return mode == 1 || mode == 4 ? true : (t == 1 || t == 2) && t != team;
+    int t = TeamOf(e);
+    return NoTeams() ? true : (t == 1 || t == 2) && t != team;
 }
 
 static bool WtPickPost(void* bot, WtBot& b, V3 me, int team, float now)

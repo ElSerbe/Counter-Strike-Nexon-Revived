@@ -53,7 +53,7 @@ static int g_mdLevel = -1, g_mdCount[MD_ACTS] = {}, g_mdReports = 0;
 static float g_mdReportAt = 0;
 
 // everybody for himself: what one sees the others aren't told
-static bool MdAlone() { int m = GameMode(); return m == 1 || m == 4; }
+static bool MdAlone() { return NoTeams(); }
 
 static bool MdOn()
 {

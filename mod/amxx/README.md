@@ -43,7 +43,7 @@ A mode that needs maps made for it has one more field, with the start of their n
 Two more fields, for a mode of rounds or with roles (leave the ones before empty if you don't need them, `| 57 | | 3 21 7 2 | drawn`):
 
 - **Rounds**: the mode is won by rounds and not by points. The numbers are the least, the most, the usual one and the step of the list the room offers. Your plugin counts them with `match_rounds` (`csnz_modes.inc`).
-- **Sides**, over Team Deathmatch. Nothing: everybody plays on the side they chose in the room. `wish`: the plugin decides how many there are of each, and the side in the room is what one would like to be (`roles_wished`, `csnz_rounds.inc`). `drawn`: the plugin says who is what. `none`: there are no sides. With these last two the room shows one list of players.
+- **Sides**, over Team Deathmatch. Nothing: everybody plays on the side they chose in the room. `wish`: the plugin decides how many there are of each, and the side in the room is what one would like to be (`roles_wished`, `csnz_rounds.inc`). `ffa`: no plugin, the game's own mode without its teams; only for Gun Deathmatch (22). `drawn`: the plugin says who is what. `none`: there are no sides. With these last two the room shows one list of players.
 
 What your plugin says in the chat goes through the game's word filter, which also looks inside words: "button" and "moment" come out with asterisks.
 
@@ -53,6 +53,7 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 
 | Mode | Over | What it is |
 | --- | --- | --- |
+| Gun Deathmatch: FFA | Gun Deathmatch | Everybody against everybody, a new weapon every few kills and a grenade for the last one. It has no plugin: it's the game's own mode without its teams. |
 | One in the Chamber | Deathmatch | A pistol with one round, and a hit kills. Each kill gives you another round. |
 | Juggernaut | Deathmatch | One player has far more health. Kill the Juggernaut and you become the next one. |
 | Weapon Roulette | Deathmatch | Everyone has the same gun, and it changes every 30 seconds. |

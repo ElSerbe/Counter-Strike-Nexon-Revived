@@ -14455,10 +14455,10 @@ index 0000000..01eaae6
 +}
 diff --git a/src/manager/othermodes.cpp b/src/manager/othermodes.cpp
 new file mode 100644
-index 0000000..e0d77e7
+index 0000000..af249a4
 --- /dev/null
 +++ b/src/manager/othermodes.cpp
-@@ -0,0 +1,284 @@
+@@ -0,0 +1,306 @@
 +#include "othermodes.h"
 +#include "packetmanager.h"
 +#include "guestprofile.h"
@@ -14644,6 +14644,27 @@ index 0000000..e0d77e7
 +	return m && (*m)["mode"] == room->GetSettings()->gameModeId ? RoundsOf((*m)["rounds"]) : vector<int>();
 +}
 +
++// Gun Deathmatch without teams ("ffa"): friendly fire, which that mode doesn't let anybody choose, says it to everybody's game
++// (botassist's gun_deathmatch_ffa.inl)
++void OtherModes::NoTeams(CRoom* room)
++{
++	CRoomSettings* s = room->GetSettings();
++	if (s->gameModeId != 22)
++		return;
++	const json* m = room->GetOptions().plugin.empty() ? NULL : Find(room->GetOptions().plugin);
++	int to = m && (*m)["mode"] == 22 && (*m)["sides"] == "ffa";
++	if (to == s->friendlyFire)
++		return;
++	CRoomSettings change = *s;
++	change.lowFlag = change.lowMidFlag = change.highMidFlag = change.highFlag = 0;
++	change.friendlyFire = to;
++	change.lowFlag = ROOM_LOW_FRIENDLYFIRE;
++	room->UpdateSettings(change);
++	for (auto u : room->GetUsers())
++		room->SendUpdateRoomSettings(u, s, ROOM_LOW_FRIENDLYFIRE, 0, 0, 0);
++	Logger().Info("Other modes: room %d, %s\n", room->GetID(), to ? "everybody against everybody" : "two teams");
++}
++
 +// The limit of a deathmatch is in points (80 at least in Team Deathmatch), and a mode of rounds over it was left with them: forty rounds or
 +// more to win (seen in the event of 2026-12-27). The room gets one of its list, and the points again when it changes to another mode.
 +void OtherModes::Limit(CRoom* room, int asked)
@@ -14651,6 +14672,7 @@ index 0000000..e0d77e7
 +	if (!room)
 +		return;
 +	CRoomSettings* s = room->GetSettings();
++	NoTeams(room);
 +	if (g_pGameModeListTable->GetCell<string>("mode_kill_limit_id", to_string(s->gameModeId)).empty())
 +		return;
 +	vector<int> r = Rounds(room);
@@ -14745,10 +14767,10 @@ index 0000000..e0d77e7
 +}
 diff --git a/src/manager/othermodes.h b/src/manager/othermodes.h
 new file mode 100644
-index 0000000..bc99125
+index 0000000..d50dc44
 --- /dev/null
 +++ b/src/manager/othermodes.h
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,44 @@
 +#pragma once
 +
 +// offline build: the "Other" section of the mode list: modes made by a server plugin (AMX Mod X, mod/amxx) over one of the game's
@@ -14778,6 +14800,8 @@ index 0000000..bc99125
 +	void Sides(CRoom* room, bool say);
 +	// the game sends all the options of its window again after a mode is chosen, with the sides of the one before: not to be listened to
 +	bool SidesSaid(CRoom* room);
++	// everybody against everybody, for the modes that are so ("ffa" in their line), or the teams again
++	void NoTeams(CRoom* room);
 +	// the room's limit made one of those, or of the game's mode again
 +	void Limit(CRoom* room, int asked = 0);
 +	// the ones played over this mode of the game, for the room's Extra Settings page

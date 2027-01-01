@@ -182,6 +182,8 @@ static void BombRoundEnd(int status, bool ending)
 //    else "" (a bot or a tie leads). Kills: pev->frags (+0x17c, what the scoreboard shows).
 static const int ME_EV_FRAGS = 0x17c;
 
+static void* g_ffaWinner = nullptr; // modes/gun_deathmatch_ffa.inl: who the match was for
+
 static int MeScoreKind(int mode)
 {
     if (BombRoundsMode(mode))
@@ -190,6 +192,8 @@ static int MeScoreKind(int mode)
         return 2; // team kills
     if (mode == 1 || mode == 4)
         return 3; // the leader
+    if (mode == MODE_GDM && NoTeams())
+        return 3; // Gun Deathmatch without teams: the same, and the one who won it at the end
     return 0;
 }
 
@@ -218,7 +222,7 @@ static void MatchScoreFrame()
     float now = Now();
     int lv = CheckClock();
     if (lv != level)
-        level = lv, lastA = lastB = -1, lastLeader = "\x01", next = resend = 0;
+        level = lv, lastA = lastB = -1, lastLeader = "\x01", next = resend = 0, g_ffaWinner = nullptr;
     if (now < next && next - now <= 1.0f)
         return;
     next = now + 0.5f;
@@ -254,6 +258,8 @@ static void MatchScoreFrame()
         });
         const char* name = bestCount == 1 ? MePersonName(bestEnt) : nullptr;
         leader = name ? name : "";
+        if (g_ffaWinner)
+            leader = (name = MePersonName(g_ffaWinner)) != nullptr ? name : "";
     }
     if (a < 0 || b < 0)
         return;

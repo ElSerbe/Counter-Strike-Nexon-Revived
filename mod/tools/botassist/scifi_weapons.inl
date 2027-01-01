@@ -157,7 +157,7 @@ static bool SfEnemy(void* e, void* attacker)
             return foe == 1;
     }
     if (flags & FL_CLIENT)
-        return SfByMonster(attacker) || GameMode()==1 || GameMode()==4 || TeamOf(e) != TeamOf(attacker); // (1 and 4: Deathmatch and Bot Deathmatch, everyone alone)
+        return SfByMonster(attacker) || NoTeams() || TeamOf(e) != TeamOf(attacker); // (1 and 4: Deathmatch and Bot Deathmatch, everyone alone)
     return (flags & FL_MONSTER) != 0 && !SfByMonster(attacker);
 }
 
