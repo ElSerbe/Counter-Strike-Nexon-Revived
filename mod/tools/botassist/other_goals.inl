@@ -12,6 +12,7 @@
 //   csnz_peace   "a b", two numbers with a bit for each player (1 for the first): a, those no AI player attacks; b, the AI players
 //                who attack nobody
 //   csnz_places  "?hide": up to 24 corners out of the way, far from both sides' spawns
+//   csnz_places  "?spread": up to 40 places all over the map, apart from each other (what is found or falls from the sky)
 //   csnz_places  "?near x y z from to": up to 16 places to stand at, apart from each other, that far from that point walking
 //   csnz_places  "?way": the way from the Terrorists' start to the Counter-Terrorists', for something with wheels (other_way.inl)
 //   csnz_aim     how a gun is fired in this mode, words with spaces between: "head 0.6" (at the head, that part of the times),
@@ -176,6 +177,61 @@ static std::string OmPlaces(bool hide)
         out += one;
     }
     Log("Other modes: %d places on %s: %s", (int)chosen.size(), g_nav.map.c_str(), out.c_str());
+    return out.empty() ? "none" : out;
+}
+
+// "?spread"
+static std::string OmPlacesSpread()
+{
+    LoadNav();
+    UpdateHurtZones();
+    if (!g_nav.ok || g_nav.areas.empty())
+        return "none";
+    // (from where somebody comes in, or from where somebody is)
+    std::vector<V3> starts, live;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        const char* cls = ClassName(e);
+        if (cls && (!strcmp(cls, "info_player_deathmatch") || !strcmp(cls, "info_player_start")))
+            starts.push_back(Origin(e));
+        if ((F<int>(Vars(e), EV_FLAGS) & (FL_CLIENT | FL_FAKECLIENT)) && Alive(e))
+            live.push_back(Origin(e));
+    });
+    auto reached = [](const std::vector<float>& w) { return std::count_if(w.begin(), w.end(), [](float c) { return c < 1e29f; }); };
+    std::vector<float> walk = OmFar(starts);
+    if (reached(walk) < 5)
+    {
+        if (live.empty() && Now() < 15.0f)
+            return "?spread"; // (nobody yet: later)
+        walk = OmFar(live);
+    }
+    std::vector<V3> all, chosen;
+    size_t n = min(g_nav.areas.size(), g_navBaseAreas ? g_navBaseAreas : g_nav.areas.size());
+    for (size_t i = 0; i < n; i++)
+    {
+        const NavArea& a = g_nav.areas[i];
+        if (walk[i] > 1e29f || (a.attr & NAV_CROUCH) || NavAreaHurts((int)i) || a.hi[0] - a.lo[0] < 48.0f || a.hi[1] - a.lo[1] < 48.0f)
+            continue;
+        all.push_back(V3{ a.center.x, a.center.y, AreaZ(a, a.center.x, a.center.y) + 36.0f });
+    }
+    for (size_t i = all.size(); i > 1; i--)
+        std::swap(all[i - 1], all[rand() % i]);
+    for (float apart : { 700.0f, 500.0f, 350.0f, 250.0f })
+        for (V3 at : all)
+        {
+            bool near_ = false;
+            for (V3 c : chosen)
+                near_ = near_ || Len(c - at) < apart;
+            if (!near_ && chosen.size() < 40)
+                chosen.push_back(at);
+        }
+    std::string out;
+    for (V3 c : chosen)
+    {
+        char one[64];
+        snprintf(one, sizeof(one), "%s%.0f %.0f %.0f", out.empty() ? "" : ";", c.x, c.y, c.z);
+        out += one;
+    }
+    Log("Other modes: %d places all over %s", (int)chosen.size(), g_nav.map.c_str());
     return out.empty() ? "none" : out;
 }
 
@@ -376,6 +432,8 @@ static void OmReadGoals()
     const char* places = g_CVarGetString("csnz_places");
     if (places && (!strcmp(places, "?") || !strcmp(places, "?hide")))
         SetCvar("csnz_places", OmPlaces(places[1] != 0).c_str());
+    else if (places && !strcmp(places, "?spread"))
+        SetCvar("csnz_places", OmPlacesSpread().c_str());
     else if (places && !strncmp(places, "?near ", 6))
         SetCvar("csnz_places", OmPlacesNear(std::string(places + 6).c_str()).c_str());
     else if (places && !strcmp(places, "?way"))

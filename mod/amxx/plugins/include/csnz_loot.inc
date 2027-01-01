@@ -87,7 +87,9 @@ stock box_at(const Float:at[3], kind, const color[3])
 	if (!pev_valid(e))
 		return 0
 	engfunc(EngFunc_SetModel, e, g_model)
-	engfunc(EngFunc_SetSize, e, Float:{ -20.0, -20.0, 0.0 }, Float:{ 20.0, 20.0, 24.0 })
+	// (never wider than 32: from there the engine moves it with the hull for big things, which in many places begins inside the floor,
+	// and a third of the boxes sank slowly through it)
+	engfunc(EngFunc_SetSize, e, Float:{ -16.0, -16.0, 0.0 }, Float:{ 16.0, 16.0, 24.0 })
 	set_pev(e, pev_solid, SOLID_TRIGGER)
 	set_pev(e, pev_movetype, MOVETYPE_TOSS)
 	set_pev(e, pev_iuser4, kind)

@@ -34,6 +34,7 @@ new g_boxes[MAX_BOXES], Float:g_boxAt[MAX_BOXES][3], g_nboxes
 new Float:g_exits[MAX_PLACES][3], g_nexits, g_exit = -1, bool:g_open, Float:g_until
 new Float:g_sites[24][3], g_nsites = -1
 new g_vault, g_ticks, g_put
+new g_paid[33] // the weapons paid for this life, from 1 (0: not yet): the game brings everybody back when a match begins, and it cost them twice or three times
 
 public plugin_precache()
 {
@@ -71,6 +72,7 @@ public client_putinserver(id)
 	g_carry[id] = g_out[id] = g_kit[id] = 0
 	g_stash[id] = STASH_FIRST
 	g_known[id] = g_asked[id] = false
+	g_paid[id] = 0
 	g_in[id] = 0.0
 }
 
@@ -139,9 +141,12 @@ public arm(id)
 	{
 		// what they can pay, and not always the best of it
 		new most
+		if (!g_paid[id]) // (after a few deaths in a row they all had only the pistol: what they find elsewhere isn't seen)
+			g_stash[id] = max(g_stash[id], random_num(200, 3000))
 		while (most + 1 < sizeof KIT_COST && KIT_COST[most + 1] <= g_stash[id])
 			most++
-		g_kit[id] = random_num(most / 2, most)
+		if (!g_paid[id])
+			g_kit[id] = random_num(most / 2, most)
 	}
 	else if (!g_asked[id])
 	{
@@ -153,16 +158,18 @@ public arm(id)
 
 pay_kit(id)
 {
-	new kit = g_kit[id]
-	while (KIT_COST[kit] > g_stash[id])
+	new kit = g_paid[id] ? g_paid[id] - 1 : g_kit[id]
+	while (!g_paid[id] && KIT_COST[kit] > g_stash[id])
 		kit--
 	if (kit)
 	{
-		g_stash[id] -= KIT_COST[kit]
+		if (!g_paid[id])
+			g_stash[id] -= KIT_COST[kit]
 		cs_set_user_armor(id, 100, CS_ARMOR_VESTHELM)
 		if (KIT_GUN[kit][0])
 			loot(id, KIT_GUN[kit])
 	}
+	g_paid[id] = kit + 1
 	g_since[id] = 0.0 // (once each life)
 	if (!is_user_bot(id))
 		client_print_color(id, print_team_default, "^4[Extraction]^1 %s, $%d. You have $%d left. ^4/kit^1 to go in with something else.", KIT_NAME[kit], KIT_COST[kit], g_stash[id])
@@ -210,6 +217,7 @@ public dying(id, killer)
 		g_carry[killer] += 150
 		set_user_health(killer, min(100, get_user_health(killer) + 20))
 	}
+	g_paid[id] = 0
 	drop(id)
 }
 
@@ -330,6 +338,7 @@ get_out(id)
 	new worth = g_carry[id], name[32]
 	g_carry[id] = 0
 	g_in[id] = 0.0
+	g_paid[id] = 0
 	g_out[id] += worth
 	g_stash[id] = min(STASH_MOST, g_stash[id] + worth)
 	save(id)

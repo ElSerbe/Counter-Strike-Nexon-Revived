@@ -269,9 +269,13 @@ stock get_places(Float:at[MAX_PLACES][3])
 stock ask_corners()
 	set_pcvar_string(create_cvar("csnz_places", ""), "?hide")
 
+// places all over the map, up to 40: ask_spread() (not before get_places has answered), and later corners(...)
+stock ask_spread()
+	set_pcvar_string(create_cvar("csnz_places", ""), "?spread")
+
 stock corners(Float:at[][3], most)
 {
-	new text[900], one[48], x[12], y[12], z[12], num
+	new text[1200], one[48], x[12], y[12], z[12], num
 	get_cvar_string("csnz_places", text, charsmax(text))
 	if (text[0] == '?')
 		return 0

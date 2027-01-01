@@ -15,7 +15,7 @@ new const PINK[3] = { 255, 60, 200 }
 const CRATE = 5520 // pev_iuser4 of ours
 
 new g_state, g_ticks, g_time, g_stage, bool:g_closing, g_round
-new Float:g_places[MAX_PLACES][3], g_num = -1
+new Float:g_places[MAX_PLACES][3], g_num = -1, g_asked
 new Float:g_center[3], Float:g_first, Float:g_radius, Float:g_from, Float:g_to
 
 public plugin_precache()
@@ -107,10 +107,14 @@ public back(id)
 // and for the game they are about to die, so that it doesn't try. (With "now", who had their weapons chosen came back at once: it
 // only asks for the time of death to be past)
 public hold()
-	if (g_state == PLAYING)
-		for (new id = 1; id <= MaxClients; id++)
-			if (g_held[id] && is_user_connected(id) && !is_user_alive(id))
-				put_off(id)
+{
+	if (g_state != PLAYING)
+		return
+	for (new id = 1; id <= MaxClients; id++)
+		if (g_held[id] && is_user_connected(id) && !is_user_alive(id))
+			put_off(id)
+	open_near()
+}
 
 put_off(id)
 {
@@ -202,8 +206,33 @@ crate_for(const Float:me[3], Float:reach, bool:taken[MAX_CRATES])
 
 public touched(e, id)
 {
-	if (!(1 <= id <= MaxClients) || !pev_valid(e) || pev(e, pev_iuser4) != CRATE || !is_user_alive(id))
-		return
+	if (1 <= id <= MaxClients && pev_valid(e) && pev(e, pev_iuser4) == CRATE && is_user_alive(id))
+		open_crate(e, id)
+}
+
+// (next to it is enough: the AI players stop a step before)
+open_near()
+{
+	new e = -1, Float:at[3], Float:me[3]
+	while ((e = engfunc(EngFunc_FindEntityByString, e, "classname", "info_target")) > 0)
+	{
+		if (pev(e, pev_iuser4) != CRATE || (pev(e, pev_flags) & FL_KILLME))
+			continue
+		pev(e, pev_origin, at)
+		FOR_ALIVE(id)
+		{
+			pev(id, pev_origin, me)
+			if (flat(me, at) < 52.0 && floatabs(me[2] - at[2] - 24.0) < 50.0)
+			{
+				open_crate(e, id)
+				break
+			}
+		}
+	}
+}
+
+open_crate(e, id)
+{
 	set_pev(e, pev_iuser4, 0)
 	set_pev(e, pev_solid, SOLID_NOT)
 	set_pev(e, pev_flags, pev(e, pev_flags) | FL_KILLME)
@@ -234,11 +263,35 @@ alive(&last = 0)
 	return num
 }
 
-begin()
+// where crates can fall: all over the map, from the first round on. (Only where somebody had walked by, there were two or three at the
+// beginning, and most fought a whole round with the pistol.) Without an answer, where people walk
+places_known()
 {
 	if (g_num < 0)
+	{
 		g_num = get_places(g_places)
-	if (g_num < 0 || alive() < 2)
+		if (g_num < 0)
+			return false
+		g_nspots = 0
+		ask_spread()
+		g_asked = 3
+		return false
+	}
+	if (g_asked > 0)
+	{
+		new text[8]
+		get_cvar_string("csnz_places", text, charsmax(text))
+		if (text[0] == '?' && --g_asked > 0)
+			return false
+		g_asked = 0
+		g_nspots = corners(g_spots, sizeof g_spots)
+	}
+	return true
+}
+
+begin()
+{
+	if (!places_known() || alive() < 2)
 		return
 	if (g_num)
 		g_center = g_places[random(g_num)]
@@ -268,7 +321,7 @@ begin()
 	round_number(g_round, number, charsmax(number))
 	tell(0, 255, 220, 80, 0.24, 3.0, "%s. The last one alive wins!", number)
 #endif
-	for (new i = 0; i < (alive() + 1) / 2; i++) // (some for the first ones who get there)
+	for (new i = 0; i < alive(); i++) // (one each: whoever gets there first)
 		drop_crate()
 	client_cmd(0, "spk radio/moveout")
 }
