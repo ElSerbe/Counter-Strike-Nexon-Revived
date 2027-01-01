@@ -2679,6 +2679,8 @@ static bool BlastAway(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, 
 static bool BlastAt(V3 goal);
 static bool ErGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove); // modes/scenario_errands.inl
 static void DwGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove, float now); // modes/scenario_deep_water.inl
+static bool CfStep(void* bot, BotState& st, V3 pos, float reach, void* leader, bool going, V3 goal, float& moveYaw, float now); // modes/scenario_fight.inl
+static bool CfHands(void* bot, BotState& st, float reach, unsigned short& buttons, float now);
 static void HsTargetBots(DWORD delta);                          // modes/human_scenario.inl
 static bool CoopMode();
 #include "key_binds.inl" // the console's bind, with any command
@@ -3987,6 +3989,9 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
     float flee = cfg.fleeDistance * (1.0f - 0.35f * PsBold(PersonalityOf(bot)));
     if (reach > 0)
         flee = reach < 150.0f ? 0.0f : (std::min)(flee, reach * 0.35f);
+    const bool crowd = !blast && !escaping && !(leashed && moving) && CfStep(bot, st, pos, reach, leader, wantMove, goal, moveYaw, now);
+    if (crowd)
+        moving = true, walkingPath = false, danger = nullptr; // (Zombie Scenario, Disaster Zone: away from all of them, not the nearest)
     if (danger)
     {
         float d = Len2D(Center(danger) - pos);
@@ -4244,6 +4249,7 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
         st.firedSinceReload = false;
         st.nextReload = now + 3.0f;
     }
+    CfHands(bot, st, reach, cmd.buttons, now); // Zombie Scenario, Disaster Zone: an empty gun, the pistol
     if (int swing = ShelterSwing(bot, st, st.yaw, st.pitch))
         cmd.buttons = (unsigned short)((cmd.buttons & ~(IN_ATTACK | IN_RELOAD)) | swing); // Zombie Shelter: the axe (heavy on barricades)
 
@@ -7895,6 +7901,7 @@ static void GiveOrder(Order order, void* by, const std::vector<void*>* only); //
 #include "modes/scenario_retry.inl"
 #include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
 #include "modes/scenario_errands.inl" // Zombie Scenario: the bots take their supply boxes, use the stations and pay for the barrier (#438, #439)
+#include "modes/scenario_fight.inl" // Zombie Scenario, Disaster Zone: keeping clear of the crowd, empty guns
 #include "modes/scenario_spread.inl" // the scenario modes: the AI players don't stand inside each other
 #include "modes/scenario_drop_boxes.inl" // Zombie Scenario: supply boxes out of reach moved to the players (#159)
 #include "custom_weapons.inl" // weapons of our own from mods (mod.json), played on the server on a carrier knife
