@@ -8240,6 +8240,7 @@ static void GameNavFrame()
 }
 
 #include "hitch_watch.inl" // the long frames in the log, and what they were doing
+#include "taunt_menus.inl" // the taunts' menus that skip a number (#436)
 
 static void HookedStartFrame()
 {
@@ -8257,6 +8258,7 @@ static void HookedStartFrame()
             LoadNav();
             UpdateMatchBots();
         }
+        TauntMenusFrame(); // taunt_menus.inl
         GradeHookFrame(); // weapon_grades.inl: the rooms that ban the high-grade weapons
         FilterFrame(); // weapon_grades.inl: starting pistols the room's filter leaves out
         GradeMeleeFrame(); // weapon_grades.inl: a banned melee from the weapon set, swapped at the spawn (#225)
