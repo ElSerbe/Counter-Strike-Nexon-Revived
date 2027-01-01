@@ -468,23 +468,26 @@ weapon_mgsm17th 50 1022 300 ; mgsm17th
 weapon_mk3a1 20 104 300 ; mk3a1
 weapon_mk3a1se 20 313 300 ; mk3a1se
 weapon_mk48 50 228 160 ; mk48
-weapon_mod:alterationammogunex 30 2224 40 ; Nexon's last weapons
-weapon_mod:bak47buff 40 485 40 ; Nexon's last weapons
-weapon_mod:blackwater1 60 1416 45 ; Nexon's last weapons
-weapon_mod:blackwater3 60 2724 40 ; Nexon's last weapons
-weapon_mod:deathcue 50 1174 40 ; Nexon's last weapons
-weapon_mod:frostbiteex 60 17353 40 ; Nexon's last weapons
-weapon_mod:frostbiteexle 60 12689 40 ; Nexon's last weapons
-weapon_mod:k1ascorpion 30 2264 40 ; Nexon's last weapons
-weapon_mod:m95highelf 41 1639 40 ; Nexon's last weapons
-weapon_mod:radiant 10 1207 40 ; Nexon's last weapons
-weapon_mod:radiantle 10 1034 40 ; Nexon's last weapons
-weapon_mod:roboarm1 50 453 40 ; Nexon's last weapons
-weapon_mod:roboarm2 50 1876 40 ; Nexon's last weapons
-weapon_mod:roboarm3 50 2442 60 ; Nexon's last weapons
-weapon_mod:transformgunadvex 40 2472 40 ; Nexon's last weapons
-weapon_mod:viperfang2 110 2190 40 ; Nexon's last weapons
-weapon_mod:viperfang3 110 3539 40 ; Nexon's last weapons
+weapon_mod:alterationammogunex 30 2196 40 ; Nexon's last weapons
+weapon_mod:automagw 10 64 40 ; Nexon's last weapons
+weapon_mod:bak47buff 40 479 40 ; Nexon's last weapons
+weapon_mod:blackwater1 60 1398 45 ; Nexon's last weapons
+weapon_mod:blackwater2 60 1934 40 ; Nexon's last weapons
+weapon_mod:blackwater3 60 2690 40 ; Nexon's last weapons
+weapon_mod:deathcue 50 1159 40 ; Nexon's last weapons
+weapon_mod:frostbiteex 60 17137 40 ; Nexon's last weapons
+weapon_mod:frostbiteexle 60 12531 40 ; Nexon's last weapons
+weapon_mod:k1ascorpion 30 2236 40 ; Nexon's last weapons
+weapon_mod:m95highelf 41 1619 40 ; Nexon's last weapons
+weapon_mod:radiant 10 1192 40 ; Nexon's last weapons
+weapon_mod:radiantle 10 1021 40 ; Nexon's last weapons
+weapon_mod:roboarm1 50 448 40 ; Nexon's last weapons
+weapon_mod:roboarm2 50 1853 40 ; Nexon's last weapons
+weapon_mod:roboarm3 50 2412 60 ; Nexon's last weapons
+weapon_mod:transformgunadvex 40 2441 40 ; Nexon's last weapons
+weapon_mod:viperfang1 110 1018 40 ; Nexon's last weapons
+weapon_mod:viperfang2 110 2163 40 ; Nexon's last weapons
+weapon_mod:viperfang3 110 3495 40 ; Nexon's last weapons
 weapon_mosin 41 157 65 ; mosin
 weapon_mp40 30 133 50 ; mp40
 weapon_mp5 30 511 300 ; K&M Sub-Machine Gun
