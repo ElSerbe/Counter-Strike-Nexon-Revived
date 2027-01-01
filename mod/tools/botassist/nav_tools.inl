@@ -949,12 +949,15 @@ static void CmdWpShow()
         "orange ladder, purple drop; a short post at the far end = one way.\n", g_linksShow ? "shown" : "hidden");
 }
 
+#include "wp_record.inl" // a way drawn by walking it
+
 static void CmdWpHelp()
 {
     Con("Drawn links: points on the floor joined two by two, ways the bots' paths can take (Bin\\botassist_nav\\<map>.links)\n");
     Con("  wp_add                    a point at your feet (its number is printed)\n");
     Con("  wp_add jump [oneway]      a point joined from the one added before it: walk, jump, crouch, ladder, drop\n");
     Con("                            (or link: guessed from the height)\n");
+    Con("  wp_record                 walk, and the way is drawn behind you; wp_record again keeps it, wp_record cancel doesn't\n");
     Con("  wp_link [a b] [kind] [oneway]  joins two points (no numbers: the last two added)\n");
     Con("  wp_unlink [a b], wp_del [number] (none: the nearest), wp_list, wp_clear, wp_show\n");
     Con("  wp_ladder                 the map's ladder nearest you: whether the bots can use it, and what's missing\n");
@@ -1236,7 +1239,7 @@ static void NavAddCommands()
     NavInstallSaveHook();
     static const struct { const char* name; void (*fn)(); } cmds[] = {
         { "poi_add", CmdPoiAdd }, { "poi_del", CmdPoiDel }, { "poi_list", CmdPoiList }, { "poi_clear", CmdPoiClear }, { "poi_show", CmdPoiShow },
-        { "wp_add", CmdWpAdd }, { "wp_link", CmdWpLink }, { "wp_unlink", CmdWpUnlink }, { "wp_del", CmdWpDel }, { "wp_list", CmdWpList },
+        { "wp_add", CmdWpAdd }, { "wp_record", CmdWpRecord }, { "wp_link", CmdWpLink }, { "wp_unlink", CmdWpUnlink }, { "wp_del", CmdWpDel }, { "wp_list", CmdWpList },
         { "wp_clear", CmdWpClear }, { "wp_show", CmdWpShow }, { "wp_help", CmdWpHelp }, { "wp_ladder", CmdWpLadder },
         { "nav_generate", CmdNavGenerate }, { "nav_restore", CmdNavRestore }, { "nav_info", CmdNavInfo }, { "nav_binds", CmdNavBinds }, { "nav_help", CmdNavHelp } };
     void (*botCommand)() = (void (*)())(MP_BOT_COMMAND + g_mpDelta);
@@ -1409,5 +1412,8 @@ static void NavToolsFrame()
 {
     PoiDraw();
     LinksDraw();
+    if (g_wrOn)
+        if (void* you = YourEdict())
+            WrFrame(you);
     GenFrame();
 }
