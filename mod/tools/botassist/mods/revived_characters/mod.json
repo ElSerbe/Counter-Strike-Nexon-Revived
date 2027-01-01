@@ -1,11 +1,11 @@
 // The soldiers of the game that were never for playing, as characters of their own: the Vanguard Company of Human Scenario and the
-// ones that fight in Battle Rush; and the Rifleman and the Tanker of Metal Arena, who were only in that mode (Discord, 2027-01-01). Their models aren't here: each PC's launcher makes them of the game's own ("from",
+// ones that fight in Battle Rush; and the Rifleman and the Tanker of Metal Arena, who were only in that mode (Discord, 2027-01-01) and are for sale in the Mod Shop. "get": the Vanguard Company and Metal Arena are the prizes of the Mod Character Decoder (whoever had the Company from 2.4.3 keeps it). Their models aren't here: each PC's launcher makes them of the game's own ("from",
 // launcher/ModPlayers.cs). What each setting is: mods/README.md. In the Mods window they're the "Official Expansion".
 {
   "name": "Vanguard Company, Battle Rush and Metal Arena soldiers",
-  "description": "The soldiers of Human Scenario, Battle Rush and Metal Arena as playable characters, each with an ability of their own. They're in everybody's inventory, for free.",
+  "description": "The soldiers of Human Scenario, Battle Rush and Metal Arena as playable characters, each with an ability of their own. Battle Rush's are in everybody's inventory. The Vanguard Company's come out of the Mod Character Decoder; Metal Arena's too, or you buy them in the Mod Shop.",
   "characters": [
-    { "id": "csnzr_vanguard_rifleman", "name": "Vanguard Rifleman", "team": "t", "class": "mercenarytr",
+    { "id": "csnzr_vanguard_rifleman", "name": "Vanguard Rifleman", "get": "decoder", "team": "t", "class": "mercenarytr",
       "places": {"head": {"move": [-0.53, 0, -2.32]}, "face": {"move": [-0.59, 0, -1.71], "turn": [-16, 0, 0]}, "hips": {"move": [5.55, 0.91, 0.55], "scale": 0.45}, "arm": {"move": [-0.46, 0.89, -1.79], "scale": 0.85}},
       "description": "The backbone of the Vanguard Company, always the first through the door. Ability: Assault. The magazine doesn't run out and they run faster.",
       "model": "models/player/csnzr_vrifle/csnzr_vrifle.mdl", "from": "models/monster/bot_light.mdl", "fromHide": ["m-14 [p_model]"],
@@ -13,7 +13,7 @@
       "abilityShot": { "type": "burst", "damage": 0, "radius": 0, "self": { "free": true, "speed": 300, "seconds": 8 } },
       "scenario": { "health": [3, 20], "damage": [3, 22], "speed": [4, 24], "armor": [2, 18], "ammo": [5, 26] } },
 
-    { "id": "csnzr_vanguard_rocketeer", "name": "Vanguard Rocketeer", "team": "ct", "class": "mercenaryct",
+    { "id": "csnzr_vanguard_rocketeer", "name": "Vanguard Rocketeer", "get": "decoder", "team": "ct", "class": "mercenaryct",
       "places": {"head": {"move": [1.5, -0.15, -1.21]}, "face": {"move": [1.09, 0, -2.09], "turn": [-10, 0, 0]}},
       "description": "Carries the heavy ordnance of the Vanguard Company. Ability: Rocket Salvo. Four rockets that look for the enemy, and more damage for a while.",
       "model": "models/player/csnzr_vrocket/csnzr_vrocket.mdl", "from": "models/monster/bot_rocket.mdl", "fromHide": ["AT4"],
@@ -22,7 +22,7 @@
         "damage": 65, "zombieDamage": 450, "radius": 150, "push": 200, "trail": true, "color": [255, 190, 120], "sounds": ["weapons/at4-1.wav"] },
       "scenario": { "health": [3, 20], "damage": [5, 26], "speed": [2, 18], "armor": [3, 20], "ammo": [4, 24] } },
 
-    { "id": "csnzr_vanguard_sniper", "name": "Vanguard Sniper", "team": "ct", "class": "sdefence",
+    { "id": "csnzr_vanguard_sniper", "name": "Vanguard Sniper", "get": "decoder", "team": "ct", "class": "sdefence",
       "places": {"face": {"move": [1, 0, -2]}},
       "description": "The desert scout of the Vanguard Company: nobody sees where the shot came from. Ability: Ghost. Almost invisible, and more damage for a while.",
       "model": "models/player/csnzr_vsniper/csnzr_vsniper.mdl", "from": "models/monster/bot_sniper.mdl", "fromHide": ["awp-bari"],
@@ -30,7 +30,7 @@
       "abilityShot": { "type": "burst", "damage": 0, "radius": 0, "self": { "hide": 8 } },
       "scenario": { "health": [2, 18], "damage": [6, 28], "speed": [4, 24], "armor": [2, 16], "ammo": [3, 20] } },
 
-    { "id": "csnzr_vanguard_titan", "name": "Vanguard Titan", "team": "ct", "class": "707",
+    { "id": "csnzr_vanguard_titan", "name": "Vanguard Titan", "get": "decoder", "team": "ct", "class": "707",
       "places": {"head": {"move": [1.5, 0, -2.5]}, "arm": {"move": [-0.23, -0.29, -1.61]}},
       "description": "The armored giant of the Vanguard Company. Ability: Bulwark. A shield, and a shock wave that throws back and slows down whoever is near.",
       "model": "models/player/csnzr_vtitan/csnzr_vtitan.mdl", "from": "models/monster/bot_heavy.mdl", "fromHide": ["M134_P"], "fromScale": 0.79,
@@ -39,7 +39,7 @@
         "slow": { "speed": 130, "seconds": 3 }, "explodeSounds": ["monster/mortarhit.wav"] },
       "scenario": { "health": [6, 28], "damage": [3, 20], "speed": [1, 14], "armor": [6, 28], "ammo": [3, 20] } },
 
-    { "id": "csnzr_vanguard_commander", "name": "Vanguard Commander", "team": "t", "class": "spade",
+    { "id": "csnzr_vanguard_commander", "name": "Vanguard Commander", "get": "decoder", "team": "t", "class": "spade",
       "places": {"head": {"move": [1.21, 0, -1.9]}},
       "description": "Leads the Vanguard Company from the front line, behind that mask. Ability: Mortar Strike. The company's mortars fall around, and the armor comes back.",
       "model": "models/player/csnzr_vboss/csnzr_vboss.mdl", "from": "models/monster/bot_heavy_boss.mdl", "fromHide": ["M134_P"], "fromScale": 0.79,
@@ -82,7 +82,7 @@
       "abilityShot": { "type": "burst", "damage": 45, "zombieDamage": 350, "radius": 230, "push": 250, "explosion": 30, "burn": { "damage": 8, "seconds": 4 } },
       "scenario": { "health": [5, 26], "damage": [4, 24], "speed": [3, 20], "armor": [4, 22], "ammo": [3, 20] } },
 
-    { "id": "csnzr_arena_rifleman_red", "name": "Arena Rifleman (Red)", "team": "t", "class": "davidblack",
+    { "id": "csnzr_arena_rifleman_red", "name": "Arena Rifleman (Red)", "get": "both", "price": 175, "team": "t", "class": "davidblack",
       "description": "Fights in the Metal Arena for the Red team. Ability: Missile. What they call from the sky in the Arena, in one piece: it goes where they look.",
       "model": "models/player/csnzr_mariflered/csnzr_mariflered.mdl", "from": "models/player/ma_riflemanred/ma_riflemanred.mdl",
       "ability": "damage", "abilityCooldown": 60, "abilitySeconds": 8,
@@ -90,14 +90,14 @@
         "trail": true, "color": [255, 90, 60], "sounds": ["weapons/at4-1.wav"], "explodeSounds": ["monster/mortarhit.wav"] },
       "scenario": { "health": [3, 20], "damage": [5, 26], "speed": [3, 22], "armor": [2, 18], "ammo": [5, 26] } },
 
-    { "id": "csnzr_arena_rifleman_blue", "name": "Arena Rifleman (Blue)", "team": "ct", "class": "victor",
+    { "id": "csnzr_arena_rifleman_blue", "name": "Arena Rifleman (Blue)", "get": "both", "price": 175, "team": "ct", "class": "victor",
       "description": "Fights in the Metal Arena for the Blue team. Ability: Steady Hand. The magazine doesn't run out, and they run a little faster.",
       "model": "models/player/csnzr_marifleblue/csnzr_marifleblue.mdl", "from": "models/player/ma_riflemanblue/ma_riflemanblue.mdl",
       "ability": "ammo", "abilityCooldown": 50, "abilitySeconds": 12,
       "abilityShot": { "type": "burst", "damage": 0, "radius": 0, "self": { "free": true, "speed": 280, "seconds": 12 } },
       "scenario": { "health": [3, 20], "damage": [5, 26], "speed": [3, 22], "armor": [2, 18], "ammo": [5, 26] } },
 
-    { "id": "csnzr_arena_tanker_red", "name": "Arena Tanker (Red)", "team": "t", "class": "pirateboy",
+    { "id": "csnzr_arena_tanker_red", "name": "Arena Tanker (Red)", "get": "both", "price": 175, "team": "t", "class": "pirateboy",
       "description": "The wall of the Red team in the Metal Arena. Ability: Charge. Throws themselves forward and knocks down whoever is near.",
       "model": "models/player/csnzr_matankred/csnzr_matankred.mdl", "from": "models/player/ma_tankerred/ma_tankerred.mdl",
       "ability": "armor", "abilityCooldown": 45, "abilitySeconds": 6,
@@ -105,7 +105,7 @@
         "slow": { "speed": 120, "seconds": 2 }, "self": { "free": true, "dash": 650 }, "explodeSounds": ["monster/mortarhit.wav"] },
       "scenario": { "health": [6, 28], "damage": [3, 20], "speed": [1, 14], "armor": [6, 28], "ammo": [3, 20] } },
 
-    { "id": "csnzr_arena_tanker_blue", "name": "Arena Tanker (Blue)", "team": "ct", "class": "saf",
+    { "id": "csnzr_arena_tanker_blue", "name": "Arena Tanker (Blue)", "get": "both", "price": 175, "team": "ct", "class": "saf",
       "description": "The wall of the Blue team in the Metal Arena. Ability: Guard. A shield for them, and a moment of calm for the team around.",
       "model": "models/player/csnzr_matankblue/csnzr_matankblue.mdl", "from": "models/player/ma_tankerblue/ma_tankerblue.mdl",
       "ability": "shield", "abilityCooldown": 55, "abilitySeconds": 12,

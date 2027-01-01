@@ -833,6 +833,7 @@ static void MiHookSets(HMODULE client) // Watcher thread, as the crosshair's
 
 // ---- what the players have on in their inventory
 static std::map<std::string, std::vector<int>> g_miWorn, g_miOrder, g_miHave; // by name (the last: the mods' characters they own)
+static std::map<std::string, std::vector<int>> g_miToBuy; // and what the mods sell, or keep in their decoder, that they don't have
 static const int MI_JOIN = 100000; // "joinclass <this + item>": a mod's character chosen in the match's list (mod_class_names.inl)
 static std::string g_miReply;
 static volatile LONG g_miAsk = 0; // 0 idle, 1 asking, 2 answered
@@ -842,6 +843,19 @@ static DWORD WINAPI MiAskThread(LPVOID)
     g_miReply = HttpGet(L"/api/moditems");
     InterlockedExchange(&g_miAsk, 2);
     return 0;
+}
+
+// whether a look is one the mod sells and the player hasn't got: /looks doesn't give it for free
+static bool MiForSale(const std::string& player, const std::string& id)
+{
+    auto it = g_miToBuy.find(player);
+    if (it == g_miToBuy.end())
+        return false;
+    for (int n : it->second)
+        if (const MiItem* m = MiFind(n))
+            if (!_stricmp(m->id.c_str(), id.c_str()))
+                return true;
+    return false;
 }
 
 static int MiKindOf(const MiItem& m)
@@ -991,6 +1005,7 @@ static void MiFrame()
                 g_miWorn.clear();
                 g_miOrder.clear();
                 g_miHave.clear();
+                g_miToBuy.clear();
                 for (auto& j : list->a)
                 {
                     std::vector<int>& items = g_miWorn[j.str("name")];
@@ -1003,6 +1018,9 @@ static void MiFrame()
                     if (const Jv* a = j.get("characters"))
                         for (auto& n : a->a)
                             g_miHave[j.str("name")].push_back((int)n.n);
+                    if (const Jv* a = j.get("toBuy"))
+                        for (auto& n : a->a)
+                            g_miToBuy[j.str("name")].push_back((int)n.n);
                 }
             }
         InterlockedExchange(&g_miAsk, 0);

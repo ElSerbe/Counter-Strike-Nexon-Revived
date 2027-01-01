@@ -388,11 +388,12 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
             if (o)
                 return o;
         }
-    // the Mod Decoder and the Custom Paint Jobs decoder (custompaintdecoder) have the picture the launcher made (ModPaintWays.cs); any other file of its
+    // the Mod Decoder, the characters' (modchardecoder) and the Custom Paint Jobs decoder (custompaintdecoder) have the picture the launcher made (ModPaintWays.cs); any other file of its
     // own, and all of them while no mod has anything for it, is the game's plain or paint decoder's
     if (!h && name && options && options[0] == 'r')
     {
-        if (const char* at = strstr(name, "moditemdecoder"))
+        const char* at = strstr(name, "moditemdecoder");
+        if (at || (at = strstr(name, "modchardecoder")) != nullptr)
             if (void* o = g_fsOpen(self, edx, (std::string(name, at - name) + (at + 7)).c_str(), options, pathID))
                 return o;
         if (const char* at = strstr(name, "custompaintdecoder"))

@@ -679,7 +679,7 @@ def main():
             # the offline build's Inventory Expansion items (9909-9912) have no picture of their own: the game's
             # "Unlock Slot" material's (botassist shows the same one in the game's inventory)
             cands.append("gfx/vgui/basket/classmod_item_addslot.tga")
-        if res == "moditemdecoder":
+        if res in ("moditemdecoder", "modchardecoder"):
             cands.append("gfx/vgui/basket/decoder.tga")  # (the same)
         if res == "custompaintdecoder":
             cands.append("gfx/vgui/basket/paintdecoder.tga")  # (the launcher puts the one it makes over it: ModPaintWays.cs)

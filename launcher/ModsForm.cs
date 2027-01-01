@@ -500,6 +500,8 @@ namespace CsnzLauncher
             {
                 lines.Clear();
                 lines.Add(Lang.T("Part of Counter-Strike Nexon: Revived: everybody has it, and it's always on."));
+                if (Mods.Sells(i.Mod))
+                    lines.Add(Lang.T("Some of its characters are earned: the Mod Character Decoder gives them, or the Mod Shop sells them."));
             }
             else
                 Add("Installed: {0}", i.Mod == null ? "" : Date(i.Mod.Installed));

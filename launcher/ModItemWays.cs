@@ -12,7 +12,8 @@ namespace CsnzLauncher
     // "get" of each one in mod.json, or of the whole mod at its first level; "price" goes with "shop", in medals
     //   - "inventory" (without it too): in the inventory from the first start
     //   - "shop": for sale in the Mod Shop, a pass of the game's shop (the server's warbondmanager.cpp)
-    //   - "decoder": it comes out of the Mod Decoder of the Supply Depot (custompaints.cpp)
+    //   - "decoder": it comes out of the Mod Decoder of the Supply Depot, or of the Mod Character Decoder (custompaints.cpp)
+    //   - "both": the two
     // The player has the last word, for a mod or for all of them (Mods window). That's kept in Mods\.items.json, not in the mod's
     // folder, where an update of the mod would lose it. The paints have their own choice too (ModPaintWays.cs), which goes first.
     public static partial class Mods
@@ -20,10 +21,13 @@ namespace CsnzLauncher
         public static readonly (string Way, string Text)[] ItemWays =
         {
             ("inventory", "In my inventory"), ("shop", "In the Mod Shop, for medals"), ("decoder", "In the decoder of the mods"),
+            ("both", "In the Mod Shop and in the decoder"),
         };
         public const string EveryMod = "*";
         const int ModDecoderItem = 7198;
         const string ModDecoder = "moditemdecoder"; // its name in Item.csv
+        const int CharacterDecoderItem = 7197;
+        const string CharacterDecoder = "modchardecoder";
         const int DearestItem = 10000;              // the most medals anyone can pay (the server's limit too)
 
         // about what the game's own passes ask for the same kind of thing
@@ -76,6 +80,8 @@ namespace CsnzLauncher
             return ways.Count == 1 ? ways[0] : null;
         }
 
+        public static bool Sells(Mod m) => ItemKinds.SelectMany(k => Entries(m, k)).Any(d => SaidWay(m, d) != "inventory");
+
         static string SaidWay(Mod m, Dictionary<string, object> d)
         {
             foreach (var from in new[] { d, m.Json })
@@ -89,14 +95,13 @@ namespace CsnzLauncher
 
         static void ReadItemWay(Mod m, Dictionary<string, object> d, ItemInfo i, Dictionary<string, string> choices, Logger log)
         {
-            if (m.Ours) // (the project's own: everybody has it)
-                return;
-            string choice = choices.TryGetValue(ChoiceKey(m), out var one) ? one : choices.TryGetValue(EveryMod, out var all) ? all : "";
+            string choice = m.Ours ? "" // (the project's own: as its mod.json says, whatever's chosen for the player's mods)
+                : choices.TryGetValue(ChoiceKey(m), out var one) ? one : choices.TryGetValue(EveryMod, out var all) ? all : "";
             if (i.Kind != "paint")
             {
                 var said = Str(d, "get", 20).ToLowerInvariant();
                 if (said.Length > 0 && !IsItemWay(said))
-                    log("Mod " + m.Name + ": " + Str(d, "id", 60) + ": \"get\" can be inventory, shop or decoder.");
+                    log("Mod " + m.Name + ": " + Str(d, "id", 60) + ": \"get\" can be inventory, shop, decoder or both.");
                 i.Way = choice.Length > 0 ? choice : SaidWay(m, d);
                 i.WayChosen = choice.Length > 0;
             }
@@ -112,11 +117,14 @@ namespace CsnzLauncher
                     catch (Exception) { log("Mod " + m.Name + ": " + Str(d, "id", 60) + ": \"price\" isn't a number."); }
         }
 
+        static bool InShop(ItemInfo i) => i.Way == "shop" || i.Way == "both";
+        static bool InDecoder(ItemInfo i) => i.Way == "decoder" || i.Way == "both";
+
         // for the server (CustomItems.json): only the ones that aren't just given. The key has no number: that can change
-        static Dictionary<string, object> Ways(List<ItemInfo> items) => items.Where(i => i.Way == "decoder" || i.Way == "shop" || (i.Kind == "paint" && i.Way == "weapon"))
+        static Dictionary<string, object> Ways(List<ItemInfo> items) => items.Where(i => InDecoder(i) || InShop(i) || (i.Kind == "paint" && i.Way == "weapon"))
             .ToDictionary(i => i.Number.ToString(CultureInfo.InvariantCulture), i => (object)new Dictionary<string, object>
             {
-                { "how", i.Way }, { "key", (i.Kind == "paint" ? "" : (i.Kind == "gun" || i.Kind == "knife" ? "weapon" : i.Kind.StartsWith("pet") ? "pet" : i.Kind) + ":") + BareId(i.Id) },
+                { "how", i.Way == "both" ? "shop" : i.Way }, { "decoder", InDecoder(i) }, { "key", (i.Kind == "paint" ? "" : (i.Kind == "gun" || i.Kind == "knife" ? "weapon" : i.Kind.StartsWith("pet") ? "pet" : i.Kind) + ":") + BareId(i.Id) },
                 { "chosen", i.WayChosen }, { "price", i.Price },
             });
 
@@ -124,13 +132,13 @@ namespace CsnzLauncher
         static void ShopPictures(List<ItemInfo> items, Dictionary<string, Item> files, Logger log)
         {
             var web = Path.Combine(Paths.Mod, "web", "shop", "icons");
-            if (!items.Any(i => i.Way == "shop"))
+            if (!items.Any(InShop))
                 return;
             var temp = Path.Combine(Path.GetTempPath(), "csnz_mods_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tga");
             try
             {
                 Directory.CreateDirectory(web);
-                foreach (var i in items.Where(i => i.Way == "shop"))
+                foreach (var i in items.Where(InShop))
                     if (files.TryGetValue("gfx/vgui/basket/" + i.Res + ".tga", out var f) && f.Bytes != null)
                     {
                         File.WriteAllBytes(temp, f.Bytes);

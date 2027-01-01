@@ -819,10 +819,17 @@ static void SafeClFrame()
 }
 
 // ---- choosing
-static void ClChoose(void* e, int i, int def) // the same one again takes it off
+static bool MiForSale(const std::string& player, const std::string& id); // mod_items.inl
+
+static void ClChoose(void* e, int i, int def, bool any = false) // the same one again takes it off. any: to try it (cw_give)
 {
     ClPlayer& p = g_clPlayers[i];
     const ClDef& d = g_clDefs[def];
+    if (!any && d.kind != CL_ZOMBIE && p.choice[d.kind] != d.id && MiForSale(p.name, d.id))
+    {
+        ShPrintAs(e, 3, (d.name + ": you don't have it yet. Mods sell their things in the Shop: the Mod Shop, or their decoders.\n").c_str());
+        return;
+    }
     bool off = d.kind == CL_ZOMBIE ? MzToggle(p, d) : p.choice[d.kind] == d.id;
     if (d.kind != CL_ZOMBIE)
         p.choice[d.kind] = off ? "" : d.id;
@@ -1024,6 +1031,6 @@ static bool ClConsoleGive(void* you, const char* id)
     if (!g_clDefs[d].ready)
         Con("cw_give: '%s' isn't on this map (its maps list, or its model is missing)\n", id);
     else
-        ClChoose(you, i, d);
+        ClChoose(you, i, d, true);
     return true;
 }

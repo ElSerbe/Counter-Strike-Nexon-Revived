@@ -4681,10 +4681,10 @@ index 0000000..641e543
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..18c1f53
+index 0000000..016ede0
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,511 @@
 +#include "customitems.h"
 +#include "custompaints.h"
 +#include "itemmanager.h"
@@ -4792,7 +4792,7 @@ index 0000000..18c1f53
 +bool CustomItems::Missing(int itemID)
 +{
 +	return (!New().files && New().ids.count(itemID)) || 
-+		((itemID == CustomPaints::DECODER || itemID == CustomPaints::ITEM_DECODER) && !CustomPaints::InDecoder(itemID));
++		(CustomPaints::IsDecoder(itemID) && !CustomPaints::InDecoder(itemID));
 +}
 +
 +vector<int> CustomItems::AddedWeapons()
@@ -4900,6 +4900,8 @@ index 0000000..18c1f53
 +			way.how = w.value().value("how", "");
 +			way.key = w.value().value("key", "");
 +			way.chosen = w.value().value("chosen", false);
++			way.decoder = w.value().value("decoder", false);
++			way.character = !way.key.compare(0, 10, "character:");
 +			way.price = min(max(w.value().value("price", 0), 0), 10000);
 +			int id = atoi(w.key().c_str());
 +			for (auto& p : data.paints)
@@ -5179,22 +5181,27 @@ index 0000000..18c1f53
 +								classes.push_back(id);
 +						}
 +			// and all of the mods' they have: the match's list shows them all
-+			json characters = json::array();
++			json characters = json::array(), toBuy = json::array();
 +			vector<CUserInventoryItem> have;
-+			if (g_UserDatabase.GetInventoryItems(user->GetID(), have) > 0)
++			g_UserDatabase.GetInventoryItems(user->GetID(), have);
++			// what the mods sell or keep in their decoder and this player hasn't got: /looks doesn't put it on
++			for (auto& w : Data().ways)
++				if ((w.second.how == "shop" || w.second.how == "decoder") && none_of(have.begin(), have.end(), [&](const CUserInventoryItem& i) { return i.m_nSlot > 0 && i.m_nItemID == w.first; }))
++					toBuy.push_back(w.first);
++			if (!have.empty())
 +				for (auto& item : have)
 +					if (Data().ids.count(item.m_nItemID) && g_pItemTable->GetCell<int>("Category", to_string(item.m_nItemID)) == 7)
 +						characters.push_back(item.m_nItemID);
-+			players.push_back({ { "characters", characters }, { "favourites", favourites }, { "name", user->GetCharacter(UFLAG_LOW_GAMENAME).gameName }, { "items", items }, { "classes", classes }, { "skins", skins } });
++			players.push_back({ { "characters", characters }, { "toBuy", toBuy }, { "favourites", favourites }, { "name", user->GetCharacter(UFLAG_LOW_GAMENAME).gameName }, { "items", items }, { "classes", classes }, { "skins", skins } });
 +		}
 +	return { { "players", players } };
 +}
 diff --git a/src/manager/customitems.h b/src/manager/customitems.h
 new file mode 100644
-index 0000000..adc974e
+index 0000000..00127ad
 --- /dev/null
 +++ b/src/manager/customitems.h
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,48 @@
 +#pragma once
 +// Offline build: the weapons, characters, accessories and pets of the player's mods as items of the game: in the inventory,
 +// the weapon sets and the buy menu like any other. The launcher (launcher/ModItems.cs) writes Data/CustomItems.json before
@@ -5224,6 +5231,8 @@ index 0000000..adc974e
 +		int weapon = 0;  // a paint: the game's weapon it's for
 +		int price = 0;   // in the Mod Shop, in medals
 +		bool chosen = false; // by the player, not by who made the mod
++		bool decoder = false; // it comes out of a decoder as well as being in the shop
++		bool character = false; // (they have a decoder of their own)
 +	};
 +	const std::map<int, PaintWay>& PaintWays();
 +	// whether an item is one of them (now or of a mod that isn't on any more)
@@ -5372,7 +5381,7 @@ index 0000000..35bbced
 +}
 diff --git a/src/manager/custompaints.cpp b/src/manager/custompaints.cpp
 new file mode 100644
-index 0000000..0a0deaa
+index 0000000..0fa34fa
 --- /dev/null
 +++ b/src/manager/custompaints.cpp
 @@ -0,0 +1,294 @@
@@ -5473,7 +5482,7 @@ index 0000000..0a0deaa
 +	// the decoder something comes out of, 0: none
 +	int DecoderOf(const CustomItems::PaintWay& way)
 +	{
-+		return way.how != "decoder" ? 0 : way.weapon ? CustomPaints::DECODER : CustomPaints::ITEM_DECODER;
++		return way.how != "decoder" && !way.decoder ? 0 : way.weapon ? CustomPaints::DECODER : way.character ? CustomPaints::CHARACTER_DECODER : CustomPaints::ITEM_DECODER;
 +	}
 +
 +	bool OfDecoder(int itemID, int decoder)
@@ -5495,7 +5504,7 @@ index 0000000..0a0deaa
 +
 +void CustomPaints::AddBox(vector<ItemBox*>& boxes, vector<ItemBoxItem>& items)
 +{
-+	for (int decoder : { DECODER, ITEM_DECODER })
++	for (int decoder : { DECODER, ITEM_DECODER, CHARACTER_DECODER })
 +		if (InDecoder(decoder))
 +			AddOne(decoder, boxes, items);
 +}
@@ -5554,8 +5563,8 @@ index 0000000..0a0deaa
 +	const vector<int>& from = mod ? mods : game;
 +	if (from.empty())
 +		return false;
-+	// (the game's half of the Mod Decoder is a turn of the plain Decoder, with its odds and days)
-+	if (!mod && box.itemId == ITEM_DECODER)
++	// (the game's half of these two is a turn of the plain Decoder, with its odds and days)
++	if (!mod && box.itemId != DECODER)
 +	{
 +		ItemBox* plain = g_LuckyItemManager.GetItemBoxByItemId(PLAIN_DECODER);
 +		if (!plain || !g_LuckyItemManager.Draw(*plain, prize, user))
@@ -5672,10 +5681,10 @@ index 0000000..0a0deaa
 +}
 diff --git a/src/manager/custompaints.h b/src/manager/custompaints.h
 new file mode 100644
-index 0000000..c8a5eaa
+index 0000000..329bcc7
 --- /dev/null
 +++ b/src/manager/custompaints.h
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,41 @@
 +#pragma once
 +// Offline build: how the player gets the weapons, characters, accessories, pets and weapon paints of a mod (mod.json "get", or
 +// what the player chose for that mod or for all in the launcher's Mods window: CustomItems.json "ways"):
@@ -5696,7 +5705,9 @@ index 0000000..c8a5eaa
 +namespace CustomPaints
 +{
 +	const int DECODER = 7199; // Item.csv: custompaintdecoder
-+	const int ITEM_DECODER = 7198; // moditemdecoder: everything else of the mods
++	const int ITEM_DECODER = 7198; // moditemdecoder: everything else of the mods, but for
++	const int CHARACTER_DECODER = 7197; // modchardecoder: their characters, the project's own soldiers too
++	inline bool IsDecoder(int itemID) { return itemID == DECODER || itemID == ITEM_DECODER || itemID == CHARACTER_DECODER; }
 +
 +	// anything to come out of that decoder: else nothing sells it nor gives it
 +	bool InDecoder(int decoder);
@@ -12150,7 +12161,7 @@ index 0000000..b5024a4
 +	g_PacketManager.SendUserUpdateInfo(user->GetExtendedSocket(), user, character);
 +}
 diff --git a/src/manager/luckyitemmanager.cpp b/src/manager/luckyitemmanager.cpp
-index 793b939..d8f8d10 100644
+index 793b939..f5dfd02 100644
 --- a/src/manager/luckyitemmanager.cpp
 +++ b/src/manager/luckyitemmanager.cpp
 @@ -1,5 +1,6 @@
@@ -12210,7 +12221,7 @@ index 793b939..d8f8d10 100644
  
 +bool CLuckyItemManager::Draw(const ItemBox& box, ItemBoxItem& prize, IUser* user)
 +{
-+	if (box.itemId == CustomPaints::DECODER || box.itemId == CustomPaints::ITEM_DECODER)
++	if (CustomPaints::IsDecoder(box.itemId))
 +		return CustomPaints::Draw(user, box, prize);
 +	static std::mt19937 gen(std::random_device{}());
 +	double rateNum = std::uniform_real_distribution<>(0, 1)(gen), sum = 0;

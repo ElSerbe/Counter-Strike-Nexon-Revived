@@ -220,10 +220,12 @@ namespace CsnzLauncher
         // the decoders' pictures: the game's in other colours, in the game and in the web shop
         static void DecoderPictures(string game, List<ItemInfo> items, Dictionary<string, Item> files, Logger log)
         {
-            if (items.Any(i => i.Way == "decoder" && i.Kind == "paint"))
+            if (items.Any(i => InDecoder(i) && i.Kind == "paint"))
                 DecoderPicture(game, "paintdecoder", PaintDecoder, PaintDecoderItem, files, log);
-            if (items.Any(i => i.Way == "decoder" && i.Kind != "paint"))
+            if (items.Any(i => InDecoder(i) && i.Kind != "paint" && i.Kind != "character"))
                 DecoderPicture(game, "decoder", ModDecoder, ModDecoderItem, files, log);
+            if (items.Any(i => InDecoder(i) && i.Kind == "character"))
+                DecoderPicture(game, "decoder", CharacterDecoder, CharacterDecoderItem, files, log);
         }
 
         static void DecoderPicture(string game, string like, string name, int item, Dictionary<string, Item> files, Logger log)
@@ -241,10 +243,11 @@ namespace CsnzLauncher
                         for (int x = 0; x < b.Width; x++)
                         {
                             var c = b.GetPixel(x, y);
-                            if (item == ModDecoderItem) // (all of it greener)
+                            if (item == ModDecoderItem || item == CharacterDecoderItem) // (all of it greener, or golden)
                             {
                                 int most = Math.Max(c.R, Math.Max(c.G, c.B)), least = Math.Min(c.R, Math.Min(c.G, c.B));
-                                b.SetPixel(x, y, Color.FromArgb(c.A, least + (most - least) / 5, most, least + (most - least) * 3 / 5));
+                                int little = least + (most - least) / 5, half = least + (most - least) * 3 / 5;
+                                b.SetPixel(x, y, item == ModDecoderItem ? Color.FromArgb(c.A, little, most, half) : Color.FromArgb(c.A, most, half, little));
                                 continue;
                             }
                             // its red light turns into violet and blue, from left to right

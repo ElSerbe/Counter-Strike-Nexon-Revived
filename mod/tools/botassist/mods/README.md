@@ -68,7 +68,8 @@ Without anything else, what your mod brings is in the inventory from the first s
 | --- | --- |
 | `inventory` | it's in the inventory from the first start (the same as not writing it) |
 | `shop` | it's for sale in the **Mod Shop**, a page of the game's shop, for `price` medals: from 0 to 10,000, and without one some 150 for a gun, 175 for a character, 100 for a knife or a pet and 50 for anything else. A match gives some 10 to 40 medals |
-| `decoder` | it comes out of the **Mod Decoder**, sold in the Supply Depot. Half of its prizes are the things of the mods you have on, each one only once; the other half is a turn of the game's plain Decoder. Without mods that use it, the decoder isn't for sale |
+| `decoder` | it comes out of the **Mod Decoder**, sold in the Supply Depot, or a character out of the **Mod Character Decoder**, next to it. Half of its prizes are the things of the mods you have on, each one only once; the other half is a turn of the game's plain Decoder. Without mods that use it, the decoder isn't for sale |
+| `both` | it's in the Mod Shop and it comes out of the decoder too |
 
 ```json
 {
@@ -85,7 +86,7 @@ At the first level of the file, `get` and `price` are for everything in the mod;
 
 What somebody bought or won is theirs: with the mod off it goes, and turning it on again brings it back.
 
-The player has the last word: **How I get it...** in the **Mods** window changes it for a mod, and **How I get their things...** for all of them at once: everything in the inventory, everything in the shop, or everything in the decoder. In a room, everybody uses their own choice.
+The player has the last word: **How I get it...** in the **Mods** window changes it for a mod, and **How I get their things...** for all of them at once: everything in the inventory, everything in the shop, everything in the decoder, or in both. In a room, everybody uses their own choice.
 
 **A camera that moves with the weapon.** If the first-person model has a bone called `camera`, what it turns in each animation turns the player's view, as in MMod or MetaHook: a push back when it fires, a look at the magazine in a reload. Make it with no parent, looking the same way as the model, and still in the idle animation. Only its rotation counts, up to 60 degrees. It changes what is seen, never where the shots go, and each player can lower it or turn it off (launcher > More > **Crosshair and camera** > **Weapon**).
 
@@ -451,7 +452,7 @@ A player model with Counter-Strike 1.6's 111 animations. It has to be at `models
 { "id": "rifleman", "name": "Rifleman", "model": "models/player/myrifleman/myrifleman.mdl", "from": "models/monster/bot_light.mdl", "fromHide": ["m-14 [p_model]"] }
 ```
 
-The soldiers of Human Scenario, Battle Rush and Metal Arena that everybody has (**Official Expansion** in the **Mods** window) are made like that: `mods/revived_characters/mod.json` has the thirteen.
+The project's own soldiers of Human Scenario, Battle Rush and Metal Arena (**Official Expansion** in the **Mods** window; everybody has Battle Rush's; the other two kinds come out of the Mod Character Decoder, and Metal Arena's are also sold in the Mod Shop) are made like that: `mods/revived_characters/mod.json` has the thirteen.
 
 The launcher makes the rest from that file: the model the inventory and the shop show, and the poses for this game's own weapons (katanas, the AT4, the slingshot, the ball...) and the emotions, taken from the game's character it plays as. For that its bones need the usual names (`Bip01 Head`, `Bip01 L Hand`...), as Counter-Strike 1.6's skins have. If you made those poses yourself, put your `myhero1.seq`, `myhero2.seq`... beside the model and yours are used. They have to hold this game's poses in this game's order (the server asks for them by number): a set from another version of the game has more or fewer, so the launcher sees it, says so in its log and makes them again from this game's.
 
