@@ -1,0 +1,16 @@
+; what recorded players teach about dm_cargoship (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage -746 -354 0 14 36
+vantage -1082 418 -21 13 46
+vantage -887 236 0 11 26
+vantage -172 -317 0 9 24
+vantage 204 -501 0 8 10
+vantage -279 -79 0 7 18
+vantage 674 -429 0 7 13
+vantage -1353 308 0 6 19
+vantage 508 -458 -160 6 17
+vantage -484 -191 0 6 16
+vantage -1719 334 0 6 12
+vantage 166 55 0 4 12

@@ -1,0 +1,13 @@
+; what recorded players teach about de_storm (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 495 -1297 -143 3 9
+vantage 112 944 -420 3 9
+vantage -408 2177 -161 3 8
+vantage 18 620 -486 3 7
+vantage -703 2109 -161 2 6
+vantage 95 1250 -280 2 6
+vantage -279 412 -489 2 5
+vantage -549 1614 -161 2 4
+vantage -1331 1524 -161 1 7

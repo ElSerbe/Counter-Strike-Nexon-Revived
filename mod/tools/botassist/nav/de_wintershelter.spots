@@ -1,0 +1,16 @@
+; what recorded players teach about de_wintershelter (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 1005 1254 8 8 14
+vantage -246 246 -80 5 11
+vantage 786 -1428 -38 4 11
+vantage 120 -1719 0 3 10
+vantage -1043 -714 -80 3 9
+vantage 1480 -783 0 2 11
+vantage -198 -2110 0 2 10
+vantage 912 -941 0 2 10
+vantage 1493 205 -128 2 10
+vantage 199 837 0 2 7
+vantage -882 -946 -80 2 5
+vantage 576 848 0 1 6

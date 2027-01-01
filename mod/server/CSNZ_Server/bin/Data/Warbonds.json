@@ -704,7 +704,7 @@
 			"Image": "", "Background": "resource/maploading/loadingbg_sm_blizzard.tga", "Theme": ["#0f1f2c", "#9ad8ff"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
-					{ "ItemID": 9228, "Cost": 35, "Name": "XM1014 Snow" }, { "ItemID": 9229, "Cost": 30, "Name": "Nata Knife Snow" }, { "ItemID": 591, "Cost": 55 }, { "ItemID": 573, "Cost": 75 }
+					{ "ItemID": 9228, "Cost": 35, "Name": "XM1014 Automatic Shotgun WINTER" }, { "ItemID": 9229, "Cost": 30, "Name": "Nata Knife WINTER" }, { "ItemID": 591, "Cost": 55 }, { "ItemID": 573, "Cost": 75 }
 				] },
 				{ "Unlock": 120, "Items": [
 					{ "ItemID": 424, "Cost": 85 }, { "ItemID": 268, "Cost": 150 }, { "ItemID": 267, "Cost": 175 }, { "ItemID": 840, "Cost": 190 }, { "ItemID": 503, "Cost": 135 }
@@ -1124,7 +1124,7 @@
 					{ "ItemID": 8172, "Cost": 100 }, { "ItemID": 8173, "Cost": 60 }, { "ItemID": 8186, "Cost": 50 }, { "ItemID": 8187, "Cost": 40 }
 				] },
 				{ "Unlock": 100, "Items": [
-					{ "ItemID": 8188, "Cost": 50 }, { "ItemID": 8189, "Cost": 60 }, { "ItemID": 8190, "Cost": 50, "Name": "Rooster Comb" }, { "ItemID": 8191, "Cost": 60 }
+					{ "ItemID": 8188, "Cost": 50 }, { "ItemID": 8189, "Cost": 60 }, { "ItemID": 8190, "Cost": 50, "Name": "Chicken Head" }, { "ItemID": 8191, "Cost": 60 }
 				] },
 				{ "Unlock": 180, "Items": [
 					{ "ItemID": 8174, "Cost": 120 }, { "ItemID": 8175, "Cost": 60 }, { "ItemID": 8177, "Cost": 75 }, { "ItemID": 8176, "Cost": 100 }
@@ -1282,16 +1282,16 @@
 			"Image": "", "Background": "resource/shop_banner_01.tga", "Theme": ["#1a0808", "#ff4a3a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
-					{ "ItemID": 9119, "Cost": 300, "Name": "M1887 Craft B" }, { "ItemID": 9342, "Cost": 300, "Name": "Infinity EX2 (Hero)" }, { "ItemID": 8885, "Cost": 300, "Name": "Infinity EX2 Desert" }, { "ItemID": 9336, "Cost": 300, "Name": "Infinity EX1 (Hero)" }
+					{ "ItemID": 9119, "Cost": 300, "Name": "M1887 Maverick (Refined)" }, { "ItemID": 9342, "Cost": 300, "Name": "Dual Infinity Final (Hero)" }, { "ItemID": 8885, "Cost": 300, "Name": "Infinity EX2 Desert" }, { "ItemID": 9336, "Cost": 300, "Name": "Dual Infinity Custom (Hero)" }
 				] },
 				{ "Unlock": 480, "Items": [
-					{ "ItemID": 9362, "Cost": 300, "Name": "M79 Gold (Hero)" }, { "ItemID": 395, "Cost": 300 }, { "ItemID": 9358, "Cost": 300, "Name": "Silver Luger (Hero)" }, { "ItemID": 9335, "Cost": 300, "Name": "Infinity (Hero)" }
+					{ "ItemID": 9362, "Cost": 300, "Name": "Sawed Off M79 Gold (Hero)" }, { "ItemID": 395, "Cost": 300 }, { "ItemID": 9358, "Cost": 300, "Name": "Silver Medal Luger (Hero)" }, { "ItemID": 9335, "Cost": 300, "Name": "Dual Infinity (Hero)" }
 				] },
 				{ "Unlock": 960, "Items": [
-					{ "ItemID": 9339, "Cost": 300, "Name": "M79 (Hero)" }, { "ItemID": 9118, "Cost": 325, "Name": "PP-2000 B" }, { "ItemID": 9058, "Cost": 325, "Name": "Dual Kriss B" }, { "ItemID": 9003, "Cost": 325, "Name": "Bizon B" }
+					{ "ItemID": 9339, "Cost": 300, "Name": "Sawed Off M79 (Hero)" }, { "ItemID": 9118, "Cost": 325, "Name": "PP-2000 (Refined)" }, { "ItemID": 9058, "Cost": 325, "Name": "Dual Kriss B" }, { "ItemID": 9003, "Cost": 325, "Name": "Bizon B" }
 				] },
 				{ "Unlock": 1470, "Items": [
-					{ "ItemID": 9346, "Cost": 325, "Name": "Thompson Gold (Hero)" }, { "ItemID": 9366, "Cost": 325, "Name": "Skull-3 (Hero)" }, { "ItemID": 249, "Cost": 375 }, { "ItemID": 211, "Cost": 375 }
+					{ "ItemID": 9346, "Cost": 325, "Name": "Thompson Chicago Gold (Hero)" }, { "ItemID": 9366, "Cost": 325, "Name": "SKULL-3 (Hero)" }, { "ItemID": 249, "Cost": 375 }, { "ItemID": 211, "Cost": 375 }
 				] },
 				{ "Unlock": 2030, "Items": [
 					{ "ItemID": 176, "Cost": 375 }, { "ItemID": 9005, "Cost": 375, "Name": "Hunting Dagger B" }, { "ItemID": 8874, "Cost": 375, "Name": "Hammer Desert" }, { "ItemID": 821, "Cost": 375 }
@@ -1304,19 +1304,19 @@
 			"Image": "", "Background": "resource/ui/entry_lobby_0.tga", "Theme": ["#1a1008", "#ff8a3a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
-					{ "ItemID": 762, "Cost": 375, "Name": "Sheep Sword" }, { "ItemID": 751, "Cost": 375 }, { "ItemID": 436, "Cost": 375 }, { "ItemID": 345, "Cost": 375 }
+					{ "ItemID": 762, "Cost": 375, "Name": "Horn Kujang" }, { "ItemID": 751, "Cost": 375 }, { "ItemID": 436, "Cost": 375 }, { "ItemID": 345, "Cost": 375 }
 				] },
 				{ "Unlock": 600, "Items": [
 					{ "ItemID": 281, "Cost": 375 }, { "ItemID": 248, "Cost": 375 }, { "ItemID": 237, "Cost": 375 }, { "ItemID": 9338, "Cost": 375, "Name": "Master Combat Knife (Hero)" }
 				] },
 				{ "Unlock": 1200, "Items": [
-					{ "ItemID": 9207, "Cost": 375, "Name": "QBS-09 B" }, { "ItemID": 7, "Cost": 375 }, { "ItemID": 8873, "Cost": 375, "Name": "SPAS-12 Desert" }, { "ItemID": 9354, "Cost": 375, "Name": "Gatling (Hero)" }
+					{ "ItemID": 9207, "Cost": 375, "Name": "QBS-09 (Refined)" }, { "ItemID": 7, "Cost": 375 }, { "ItemID": 8873, "Cost": 375, "Name": "SPAS-12 Desert" }, { "ItemID": 9354, "Cost": 375, "Name": "Volcano (Hero)" }
 				] },
 				{ "Unlock": 1800, "Items": [
-					{ "ItemID": 9368, "Cost": 375, "Name": "SPAS-12 EX2 (Hero)" }, { "ItemID": 9370, "Cost": 375, "Name": "Skull-11 (Hero)" }, { "ItemID": 9345, "Cost": 375, "Name": "Double Barrel (Hero)" }, { "ItemID": 9288, "Cost": 450, "Name": "Gilboa EX W" }
+					{ "ItemID": 9368, "Cost": 375, "Name": "SPAS-12 Superior (Hero)" }, { "ItemID": 9370, "Cost": 375, "Name": "SKULL-11 (Hero)" }, { "ItemID": 9345, "Cost": 375, "Name": "Double Barrel Shotgun (Hero)" }, { "ItemID": 9288, "Cost": 450, "Name": "Gilboa Viper Blank" }
 				] },
 				{ "Unlock": 2430, "Items": [
-					{ "ItemID": 9324, "Cost": 450, "Name": "Bow W" }, { "ItemID": 8875, "Cost": 450, "Name": "WA2000 Desert" }, { "ItemID": 9004, "Cost": 450, "Name": "PGM B" }, { "ItemID": 8977, "Cost": 450, "Name": "Classic Crossbow" }
+					{ "ItemID": 9324, "Cost": 450, "Name": "Compound Bow Blank" }, { "ItemID": 8875, "Cost": 450, "Name": "WA2000 Desert" }, { "ItemID": 9004, "Cost": 450, "Name": "PGM B" }, { "ItemID": 8977, "Cost": 450, "Name": "Classic Crossbow" }
 				] }
 			]
 		},
@@ -1326,16 +1326,16 @@
 			"Image": "", "Background": "resource/helppage/tutorial_zombiescenario_bg_02.tga", "Theme": ["#0e1408", "#b6e04a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
-					{ "ItemID": 8944, "Cost": 450, "Name": "AK-47 L3" }, { "ItemID": 8884, "Cost": 450, "Name": "M95 Desert" }, { "ItemID": 8579, "Cost": 450, "Name": "Janus A" }, { "ItemID": 22, "Cost": 450 }
+					{ "ItemID": 8944, "Cost": 450, "Name": "AK-47 L3" }, { "ItemID": 8884, "Cost": 450, "Name": "M95 Desert" }, { "ItemID": 8579, "Cost": 450, "Name": "Mecha Dino MK-1" }, { "ItemID": 22, "Cost": 450 }
 				] },
 				{ "Unlock": 720, "Items": [
-					{ "ItemID": 9355, "Cost": 450, "Name": "Skull-5 (Hero)" }, { "ItemID": 9365, "Cost": 450, "Name": "M95 Xmas (Hero)" }, { "ItemID": 18, "Cost": 450 }, { "ItemID": 9329, "Cost": 500 }
+					{ "ItemID": 9355, "Cost": 450, "Name": "SKULL-5 (Hero)" }, { "ItemID": 9365, "Cost": 450, "Name": "M95 Xmas Edition (Hero)" }, { "ItemID": 18, "Cost": 450 }, { "ItemID": 9329, "Cost": 500 }
 				] },
 				{ "Unlock": 1460, "Items": [
-					{ "ItemID": 8767, "Cost": 500, "Name": "Rocket Pistol" }, { "ItemID": 9360, "Cost": 500, "Name": "Skull-1 (Hero)" }, { "ItemID": 9353, "Cost": 500, "Name": "Skull Axe (Hero)" }, { "ItemID": 9206, "Cost": 575, "Name": "Destroyer B" }
+					{ "ItemID": 8767, "Cost": 500, "Name": "Twin Hawk" }, { "ItemID": 9360, "Cost": 500, "Name": "SKULL-1 (Hero)" }, { "ItemID": 9353, "Cost": 500, "Name": "SKULL-9 (Hero)" }, { "ItemID": 9206, "Cost": 575, "Name": "DESTROYER (Refined)" }
 				] },
 				{ "Unlock": 2290, "Items": [
-					{ "ItemID": 9007, "Cost": 600, "Name": "Divine Titan EX" }, { "ItemID": 8699, "Cost": 600, "Name": "Divine Titan" }, { "ItemID": 8483, "Cost": 600, "Name": "SB Mine" }, { "ItemID": 8114, "Cost": 600 }
+					{ "ItemID": 9007, "Cost": 600, "Name": "Divine Titan EX" }, { "ItemID": 8699, "Cost": 600, "Name": "Sandalphon" }, { "ItemID": 8483, "Cost": 600, "Name": "Satellite Mine" }, { "ItemID": 8114, "Cost": 600 }
 				] },
 				{ "Unlock": 3250, "Items": [
 					{ "ItemID": 31, "Cost": 600 }, { "ItemID": 313, "Cost": 600 }, { "ItemID": 215, "Cost": 600 }, { "ItemID": 212, "Cost": 600 }
@@ -1348,19 +1348,19 @@
 			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_angra.tga", "Theme": ["#0a1020", "#6fa0ff"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
-					{ "ItemID": 26, "Cost": 600 }, { "ItemID": 9357, "Cost": 600, "Name": "Holy Bomb (Hero)" }, { "ItemID": 8955, "Cost": 750, "Name": "Spear Gun EX" }, { "ItemID": 9259, "Cost": 825, "Name": "M134 W" }
+					{ "ItemID": 26, "Cost": 600 }, { "ItemID": 9357, "Cost": 600, "Name": "Holy Water Grenade (Hero)" }, { "ItemID": 8955, "Cost": 750, "Name": "Spear Gun EX" }, { "ItemID": 9259, "Cost": 825, "Name": "M134 Minigun Blank" }
 				] },
 				{ "Unlock": 1110, "Items": [
 					{ "ItemID": 9057, "Cost": 825, "Name": "MG36 B" }, { "ItemID": 8883, "Cost": 825, "Name": "M60 Desert" }, { "ItemID": 8872, "Cost": 825, "Name": "M2 Desert" }, { "ItemID": 8871, "Cost": 825, "Name": "MG3 Desert" }
 				] },
 				{ "Unlock": 2430, "Items": [
-					{ "ItemID": 9359, "Cost": 825, "Name": "M134 EX (Hero)" }, { "ItemID": 9340, "Cost": 825, "Name": "M134 Xmas (Hero)" }, { "ItemID": 525, "Cost": 825 }, { "ItemID": 9348, "Cost": 825, "Name": "M249 EX (Hero)" }
+					{ "ItemID": 9359, "Cost": 825, "Name": "M134 Predator (Hero)" }, { "ItemID": 9340, "Cost": 825, "Name": "M134 Xmas Edition (Hero)" }, { "ItemID": 525, "Cost": 825 }, { "ItemID": 9348, "Cost": 825, "Name": "SKULL-7 (Hero)" }
 				] },
 				{ "Unlock": 3750, "Items": [
-					{ "ItemID": 9341, "Cost": 825, "Name": "MG3 Xmas (Hero)" }, { "ItemID": 9646, "Cost": 1000, "Name": "M32 MGL (2026)" }, { "ItemID": 9367, "Cost": 1000, "Name": "Black Dragon Cannon (Hero)" }, { "ItemID": 8568, "Cost": 1500, "Name": "Five-seveN Buff" }
+					{ "ItemID": 9341, "Cost": 825, "Name": "MG3 Xmas Edition (Hero)" }, { "ItemID": 9646, "Cost": 1000, "Name": "M32 MGL (2026)" }, { "ItemID": 9367, "Cost": 1000, "Name": "Black Dragon Cannon (Hero)" }, { "ItemID": 8568, "Cost": 1500, "Name": "Laevateinn" }
 				] },
 				{ "Unlock": 5480, "Items": [
-					{ "ItemID": 9185, "Cost": 1500, "Name": "Forge Sword" }, { "ItemID": 8753, "Cost": 1500, "Name": "Bombard Sword" }, { "ItemID": 8865, "Cost": 1500, "Name": "Divine Hammer" }, { "ItemID": 9400, "Cost": 1500, "Name": "USAS-12 AS" }
+					{ "ItemID": 9185, "Cost": 1500, "Name": "Star Forge" }, { "ItemID": 8753, "Cost": 1500, "Name": "Hauteclere" }, { "ItemID": 8865, "Cost": 1500, "Name": "Demolition Hammer" }, { "ItemID": 9400, "Cost": 1500, "Name": "USAS-12 Thunderfall" }
 				] }
 			]
 		},
@@ -1370,19 +1370,19 @@
 			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_nightmare4.tga", "Theme": ["#160a20", "#c86bff"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
-					{ "ItemID": 8869, "Cost": 1500, "Name": "M3 Dragon EX" }, { "ItemID": 9212, "Cost": 1500, "Name": "Bizon Fox" }, { "ItemID": 9074, "Cost": 1500, "Name": "Shift EX" }, { "ItemID": 8563, "Cost": 1500, "Name": "Hunter's Bow" }
+					{ "ItemID": 8869, "Cost": 1500, "Name": "M3 Azhi Dahaka" }, { "ItemID": 9212, "Cost": 1500, "Name": "Fire Fox" }, { "ItemID": 9074, "Cost": 1500, "Name": "Shift EX" }, { "ItemID": 8563, "Cost": 1500, "Name": "Failnaught" }
 				] },
 				{ "Unlock": 2400, "Items": [
-					{ "ItemID": 8555, "Cost": 1500, "Name": "SG552 Buff EX" }, { "ItemID": 8480, "Cost": 1500, "Name": "Crossbow EX21" }, { "ItemID": 8622, "Cost": 1500, "Name": "Piano Gun EX" }, { "ItemID": 8525, "Cost": 1650, "Name": "MG-SM" }
+					{ "ItemID": 8555, "Cost": 1500, "Name": "SG552 Cerberus" }, { "ItemID": 8480, "Cost": 1500, "Name": "Thunder Force" }, { "ItemID": 8622, "Cost": 1500, "Name": "Psychic Sizer" }, { "ItemID": 8525, "Cost": 1650, "Name": "Devastator" }
 				] },
 				{ "Unlock": 4860, "Items": [
-					{ "ItemID": 8530, "Cost": 2250, "Name": "Dread Axe" }, { "ItemID": 8901, "Cost": 2250, "Name": "Dread Axe EX" }, { "ItemID": 9051, "Cost": 2250, "Name": "Divine Spear" }, { "ItemID": 9669, "Cost": 2250, "Name": "Whip Flail" }
+					{ "ItemID": 8530, "Cost": 2250, "Name": "Twin Shadow Axes" }, { "ItemID": 8901, "Cost": 2250, "Name": "Twin Shadow Axes EX" }, { "ItemID": 9051, "Cost": 2250, "Name": "Divine Spear" }, { "ItemID": 9669, "Cost": 2250, "Name": "Impulse Flail" }
 				] },
 				{ "Unlock": 8460, "Items": [
-					{ "ItemID": 8487, "Cost": 2250, "Name": "Summon Knife EX" }, { "ItemID": 8794, "Cost": 2250, "Name": "Chain Sniper" }, { "ItemID": 8957, "Cost": 2250, "Name": "Chain MG" }, { "ItemID": 8825, "Cost": 2250, "Name": "Wing Gun EX" }
+					{ "ItemID": 8487, "Cost": 2250, "Name": "Blazing Nova" }, { "ItemID": 8794, "Cost": 2250, "Name": "Hécate II Umbra" }, { "ItemID": 8957, "Cost": 2250, "Name": "M134 Minigun Umbra" }, { "ItemID": 8825, "Cost": 2250, "Name": "Doom Blaster" }
 				] },
 				{ "Unlock": 12060, "Items": [
-					{ "ItemID": 8965, "Cost": 2250, "Name": "Soul Reaper" }, { "ItemID": 8474, "Cost": 2250, "Name": "Wing Gun" }, { "ItemID": 8621, "Cost": 2250, "Name": "Revive Gun" }
+					{ "ItemID": 8965, "Cost": 2250, "Name": "Naberius" }, { "ItemID": 8474, "Cost": 2250, "Name": "Divine Blaster" }, { "ItemID": 8621, "Cost": 2250, "Name": "Quantum Horizon" }
 				] }
 			]
 		},
@@ -1395,13 +1395,13 @@
 					{ "ItemID": 8113, "Cost": 165 }, { "ItemID": 8395, "Cost": 165 }, { "ItemID": 8078, "Cost": 200 }, { "ItemID": 8396, "Cost": 200 }
 				] },
 				{ "Unlock": 340, "Items": [
-					{ "ItemID": 8457, "Cost": 300, "Name": "Jet Gun MA" }, { "ItemID": 9117, "Cost": 450, "Name": "SF Sniper MB" }, { "ItemID": 8820, "Cost": 600, "Name": "Cousteau" }, { "ItemID": 9369, "Cost": 825, "Name": "SF MG (Hero)" }
+					{ "ItemID": 8457, "Cost": 300, "Name": "Bear Buster" }, { "ItemID": 9117, "Cost": 450, "Name": "Lightning Rail (Refined)" }, { "ItemID": 8820, "Cost": 600, "Name": "Cousteau" }, { "ItemID": 9369, "Cost": 825, "Name": "Avalanche (Hero)" }
 				] },
 				{ "Unlock": 1210, "Items": [
-					{ "ItemID": 8460, "Cost": 1000, "Name": "Jet Gun MD" }, { "ItemID": 9384, "Cost": 1000, "Name": "Vortex Drill" }, { "ItemID": 8876, "Cost": 1500, "Name": "Gravity Repulsor" }, { "ItemID": 8720, "Cost": 1500, "Name": "Cyclops" }
+					{ "ItemID": 8460, "Cost": 1000, "Name": "Bear Fury Mk. 3" }, { "ItemID": 9384, "Cost": 1000, "Name": "Vortex Drill" }, { "ItemID": 8876, "Cost": 1500, "Name": "Gravity Repulsor" }, { "ItemID": 8720, "Cost": 1500, "Name": "Cyclops" }
 				] },
 				{ "Unlock": 3210, "Items": [
-					{ "ItemID": 8663, "Cost": 1500, "Name": "Void Avenger EX" }, { "ItemID": 8666, "Cost": 1500, "Name": "Laser Shotgun" }, { "ItemID": 8891, "Cost": 1500, "Name": "Transform Gun ADV" }, { "ItemID": 9637, "Cost": 2250, "Name": "Giga Break" }
+					{ "ItemID": 8663, "Cost": 1500, "Name": "Supreme Sentinel" }, { "ItemID": 8666, "Cost": 1500, "Name": "Death Eater" }, { "ItemID": 8891, "Cost": 1500, "Name": "Transform Gun ADV" }, { "ItemID": 9637, "Cost": 2250, "Name": "Giga Break" }
 				] },
 				{ "Unlock": 5910, "Items": [
 					{ "ItemID": 8709, "Cost": 2250, "Name": "Asura Hell Splitter" }, { "ItemID": 9098, "Cost": 2250, "Name": "Space Arbalest" }, { "ItemID": 8787, "Cost": 2250, "Name": "Arbalest" }
