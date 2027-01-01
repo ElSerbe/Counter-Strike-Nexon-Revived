@@ -152,6 +152,7 @@ static struct
     std::string barricades = "zbsbreak"; // classnames of the barricades zombies break (comma separated)
     float extremeThreat = 160.0f;  // a monster this close takes over from the current target
     std::unordered_map<std::string, int> weaponCategory; // "p_<res>.mdl" -> 1 pistol .. 5 machine gun
+    std::unordered_map<int, int> weaponNumber;            // and the other way round: an item -> its number
     std::unordered_map<int, std::string> weaponModel;     // item id -> "models/p_<res>.mdl"
     std::unordered_map<int, int> weaponOfClass;           // the weapon's number in a match (InGameID) -> an item that is it
     std::vector<int> coopModes{ 15, 17, 28, 33, 48, 52, 53, 59 }; // modes with CT spawns only: every bot plays CT
@@ -352,6 +353,7 @@ static void LoadSettings()
         std::set<int> mains;
         cfg.weaponCategory.clear();
         cfg.weaponOfClass.clear();
+        cfg.weaponNumber.clear();
         while (fgets(line, sizeof(line), f))
         {
             if (line[0] == ';' || sscanf(line, "%d %d", &id, &cat) != 2)
@@ -374,7 +376,10 @@ static void LoadSettings()
                 cfg.weaponCategory[model] = cat;
                 cfg.weaponModel[id] = model;
                 if (sscanf(line, "%*d %*d %d", &ingame) == 1 && ingame > 0)
+                {
                     cfg.weaponOfClass.emplace(ingame, id);
+                    cfg.weaponNumber[id] = ingame;
+                }
             }
         }
         fclose(f);
@@ -398,7 +403,10 @@ static void LoadSettings()
                     mains.insert(id);
                 }
                 if (ingame > 0 && cfg.weaponModel.count(id))
+                {
                     cfg.weaponOfClass.emplace(ingame, id);
+                    cfg.weaponNumber[id] = ingame;
+                }
             }
             fclose(all);
         }
@@ -4331,13 +4339,28 @@ static bool PvpIsSaveRound(void* bot);
 static const DWORD MP_GIVENAMEDITEM = 0x114bac10;
 typedef void(__fastcall* GiveNamedItemFn)(void* player, void* edx, const char* name, int flag);
 
+// What the game calls an item's weapon. Not always as the item: the FN SCAR (SCAR) is weapon_scarL, the M249 Red is weapon_m249xmas.
+// 0x10ab96d0 (cdecl number) gives the weapon's record, its entity's name at +0x18; "" when there's none.
+static bool Readable(const void* p, size_t n);
+static std::string EntityOfItem(int item)
+{
+    auto n = cfg.weaponNumber.find(item);
+    if (n == cfg.weaponNumber.end())
+        return "";
+    const DWORD* record = ((const DWORD*(__cdecl*)(int))(0x10ab96d0 + g_mpDelta))(n->second);
+    const char* name = record && Readable(record, 0x1c) && Readable((void*)record[6], 8) ? (const char*)record[6] : nullptr;
+    return name && !strncmp(name, "weapon_", 7) ? name : "";
+}
+
 static bool GiveRoomPrimary(void* bot, int item)
 {
     auto it = cfg.weaponModel.find(item);
     void* pl = PrivateOf(bot);
     if (it == cfg.weaponModel.end() || !pl || it->second.size() <= 13)
         return false;
-    std::string cls = "weapon_" + it->second.substr(9, it->second.size() - 13); // models/p_<res>.mdl
+    std::string cls = EntityOfItem(item);
+    if (cls.empty())
+        cls = "weapon_" + it->second.substr(9, it->second.size() - 13); // models/p_<res>.mdl
     FakeCommand(bot, "slot1");
     const char* m = String(F<int>(Vars(bot), EV_WEAPONMODEL));
     std::string held = m ? m : "";
@@ -7899,6 +7922,7 @@ static bool OmDriven(void* bot); // other_goals.inl
 static void GiveOrder(Order order, void* by, const std::vector<void*>* only); // (below)
 #include "modes/scenario_orders.inl"
 #include "modes/scenario_deep_water.inl" // the co-op modes: out of deep water
+#include "modes/scenario_turrets.inl" // the turrets people place: quicker, and not broken by their own side
 #include "modes/scenario_left_behind.inl" // the co-op modes: bots far behind come along
 #include "modes/scenario_result.inl" // the scenarios' own result window
 #include "modes/scenario_counts.inl" // how many medkits, respawns... each person has, told again when it changes (#434)
@@ -8266,6 +8290,7 @@ static void HookedStartFrame()
         ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
         SafeZeFrame(); // zombie_economy.inl: the rooms whose zombie mode has an economy
         SafeLeftBehindFrame(); // modes/scenario_left_behind.inl
+        ScenarioTurretsFrame(); // modes/scenario_turrets.inl
         SafeBossHealthFrame(); // boss_health.inl: the rooms that set the bosses' health
         BotCostumesFrame(); // bot_costumes.inl: the rooms whose bots wear no accessories
         StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor
