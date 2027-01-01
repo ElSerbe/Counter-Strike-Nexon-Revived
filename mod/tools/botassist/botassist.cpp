@@ -7954,6 +7954,7 @@ static DWORD VcDelta(HMODULE m);
 #include "mod_model_names.inl" // their model's name, whole, to every player
 #include "resource_list.inl"  // the list of a map's files, with room for all of them
 #include "connection_lost.inl" // why a match was left, in the log; time for slow loads
+#include "wide_screen.inl"     // ultrawide sizes in the options (#404)
 #include "slow_links.inl"      // a person whose link stalls isn't thrown out (#390)
 #include "menu_left_open.inl" // a menu left open as the match ends
 #include "missing_letters.inl" // letters the game's fonts don't have, from Windows' own
@@ -12003,6 +12004,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallResourceList();      // resource_list.inl
             InstallConnectionLost(); // connection_lost.inl
             InstallSlowLinks(GetModuleHandleA("hw.dll")); // slow_links.inl
+            InstallWideScreen(GetModuleHandleA("hw.dll")); // wide_screen.inl
             InstallAccessoryPlaces(client); // accessory_places.inl
             InstallModClassNames(client); // mod_class_names.inl
             InstallModPictures(client); // mod_pictures.inl
