@@ -4681,10 +4681,10 @@ index 0000000..641e543
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..6f5671a
+index 0000000..18c1f53
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,485 @@
+@@ -0,0 +1,504 @@
 +#include "customitems.h"
 +#include "custompaints.h"
 +#include "itemmanager.h"
@@ -4793,6 +4793,25 @@ index 0000000..6f5671a
 +{
 +	return (!New().files && New().ids.count(itemID)) || 
 +		((itemID == CustomPaints::DECODER || itemID == CustomPaints::ITEM_DECODER) && !CustomPaints::InDecoder(itemID));
++}
++
++vector<int> CustomItems::AddedWeapons()
++{
++	vector<int> out;
++	for (auto& id : g_pItemTable->GetRowNames())
++	{
++		int n = id.empty() || !isdigit((unsigned char)id[0]) ? 0 : atoi(id.c_str());
++		if (n <= 0 || (!New().ids.count(n) && !Is(n)))
++			continue;
++		try
++		{
++			string cls = g_pItemTable->GetCell<string>("ClassName", id);
++			if (cls == "Equipment" || cls == "PeriodicItem")
++				out.push_back(n);
++		}
++		catch (exception&) {}
++	}
++	return out;
 +}
 +
 +static bool InRange(int id)
@@ -5172,10 +5191,10 @@ index 0000000..6f5671a
 +}
 diff --git a/src/manager/customitems.h b/src/manager/customitems.h
 new file mode 100644
-index 0000000..537c0ac
+index 0000000..adc974e
 --- /dev/null
 +++ b/src/manager/customitems.h
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,46 @@
 +#pragma once
 +// Offline build: the weapons, characters, accessories and pets of the player's mods as items of the game: in the inventory,
 +// the weapon sets and the buy menu like any other. The launcher (launcher/ModItems.cs) writes Data/CustomItems.json before
@@ -5214,6 +5233,8 @@ index 0000000..537c0ac
 +	// Nexon's last weapons (Data/NewItems.json): items of the shop with Nexon's own numbers, nobody is given them. Their rows are
 +	// always in the list, so whoever has one keeps it; true: their files aren't on this PC (yet), so nothing sells it
 +	bool Missing(int itemID);
++	// every weapon that isn't of the game's own list: Nexon's last ones and the mods'
++	std::vector<int> AddedWeapons();
 +	// before anything else of a login: the items of the mods that are off leave the account (nothing of the server can look
 +	// them up any more), and the ones it lacks are given
 +	void OnUserLogin(IUser* user);
@@ -27415,10 +27436,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..6e34c18
+index 0000000..252f4c3
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2274 @@
+@@ -0,0 +1,2280 @@
 +#include "manager/roommods.h"
 +#include "room/roomsize.h"
 +#include "supplyboxes.h"
@@ -27766,7 +27787,7 @@ index 0000000..6e34c18
 +			result["gdmLevels"] = g_LastMatchOptions.gdmWeapons == 7 ? RoomOptionsPage::GdmLevels(g_LastMatchHostID, g_LastMatchOptions.gdmList) : "";
 +			result["gdmPool"] = g_LastMatchOptions.gdmWeapons == 8 ? RoomOptionsPage::GdmPool(g_LastMatchHostID, g_LastMatchOptions.gdmFilter) : "";
 +		}
-+		result["weaponFilter"] = WeaponFilterMatch(g_LastMatchHostID, mine ? g_LastMatchOptions.allowFilter : 0, mine ? g_LastMatchOptions.banFilter : 0);
++		result["weaponFilter"] = WeaponFilterMatch(g_LastMatchHostID, mine ? g_LastMatchOptions.allowFilter : 0, mine ? g_LastMatchOptions.banFilter : 0, g_LastMatchWeaponLimit);
 +	}
 +	else if (req.method == "POST" && req.path == "/api/matchstats")
 +	{
@@ -28482,7 +28503,8 @@ index 0000000..6e34c18
 +
 +// Only these: in each slot, the filter's weapons are the only ones left; a slot where it has nothing chosen isn't limited
 +// (as for the bots), and None leaves the slot without any. Banned: the filter's weapons, whatever the slot
-+json CWarbondManager::WeaponFilterMatch(int userID, int allowID, int banID)
++// arms: the room's arms restriction
++json CWarbondManager::WeaponFilterMatch(int userID, int allowID, int banID, int arms)
 +{
 +	json out = { { "banned", json::array() }, { "allowPrimary", json::array() }, { "allowSecondary", json::array() }, { "allowMelee", json::array() }, { "allowEquipment", json::array() }, { "none", 0 } };
 +	json *allow = NULL, *ban = NULL;
@@ -28585,6 +28607,11 @@ index 0000000..6e34c18
 +				// (a row without a category: not a weapon)
 +			}
 +		}
++	// Classic and New Classic (with their no flash, zombie and [ZHC] kinds): the game keeps people to its list by the weapon's in-game
++	// number, and what was added since is, to it, the old weapon it's made on (#451)
++	if (arms == 2 || arms == 9 || arms == 11 || arms == 12 || arms == 14 || arms == 15 || arms == 16)
++		for (int id : CustomItems::AddedWeapons())
++			banned.insert(id);
 +	int none = 0;
 +	for (int s = 0; s < 3; s++)
 +	{
@@ -29695,7 +29722,7 @@ index 0000000..6e34c18
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..f5e021e
+index 0000000..7bd45c9
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
 @@ -0,0 +1,167 @@
@@ -29818,7 +29845,7 @@ index 0000000..f5e021e
 +	nlohmann::json WeaponFilterList(int userID);
 +	std::vector<int> WeaponFilterGuns(int userID, int filterID); // item ids of its primary and secondary weapons
 +	// what two of them (0: none) leave unsold in a match: {banned: [item ids], allowPrimary, allowSecondary, allowMelee, none: bits}
-+	nlohmann::json WeaponFilterMatch(int userID, int allowID, int banID);
++	nlohmann::json WeaponFilterMatch(int userID, int allowID, int banID, int arms);
 +
 +	WebResponse OnApiRequest(const WebRequest& req); // (also for a guest's pages: remotepages.cpp)
 +	IUser* FindWebUser(const std::string& ip);

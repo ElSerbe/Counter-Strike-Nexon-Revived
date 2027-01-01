@@ -23,12 +23,12 @@
 // room's options, so the host's game tells each of them once a map (FmTellGuests, the console command csnz_arms). The lobby is left alone.
 // mp.dll's own questions go to the game (the purchases are kept to the filter by weapon_grades.inl, and the modes' gifts
 // must go on).
-static const DWORD HW_BM_STATE = 0x02542fd0, HW_BM_LISTED = 0x02543440, HW_BM_MADE_FOR = 0x1a63c, HW_ITEMS_GET = 0x02565900,
+static const DWORD HW_BM_STATE = 0x02542fd0, HW_BM_LISTED = 0x02543440, HW_BM_ITEM_STATE = 0x025426e0, HW_BM_MADE_FOR = 0x1a63c, HW_ITEMS_GET = 0x02565900,
                    HW_POPULAR_GET = 0x02071730;
 static const DWORD CL_MENU_POPULAR = 0x0293f4f0, CL_MENU_POPULAR_DM = 0x0294f520, CL_TEAM_VAR = 0x03a83f08;
 typedef int(__fastcall* BmStateFn)(void* mgr, void* edx, int weapon, int team);
 typedef void(__fastcall* MenuPopularFn)(void* menu, void* edx);
-static BmStateFn g_bmState = nullptr, g_bmListed = nullptr;
+static BmStateFn g_bmState = nullptr, g_bmListed = nullptr, g_bmItemState = nullptr;
 static MenuPopularFn g_menuPopular = nullptr, g_menuPopularDm = nullptr;
 static DWORD g_fmHwDelta = 0, g_fmClDelta = 0;
 static DWORD g_fmServerTick = 0; // the last server frame of this PC's game
@@ -144,6 +144,13 @@ static int __fastcall HookedBmState(void* mgr, void* edx, int weapon, int team)
         {
         }
     return g_bmState(mgr, edx, weapon, team);
+}
+// by item: a weapon that was added (Nexon's last ones, the mods') is another one's in-game weapon, so only its item tells (#451)
+static int __fastcall HookedBmItemState(void* mgr, void* edx, int item, int team)
+{
+    if (FmActive() && g_filterBanned.count(item) && !FmFromMp(_ReturnAddress()))
+        return 2; // (what the game answers for a weapon its room's limits leave out)
+    return g_bmItemState(mgr, edx, item, team);
 }
 static int __fastcall HookedBmListed(void* mgr, void* edx, int weapon, int team)
 {
@@ -413,6 +420,12 @@ static void FmInstall()
     }
     g_bmState = (BmStateFn)DetourCdecl(state, 6, (void*)HookedBmState);
     g_bmListed = (BmStateFn)DetourCdecl(listed, 6, (void*)HookedBmListed);
+    unsigned char* byItem = (unsigned char*)(HW_BM_ITEM_STATE + g_fmHwDelta);
+    static const unsigned char kByItem[] = { 0x55, 0x8b, 0xec, 0x51, 0x53, 0x57 };
+    if (Readable(byItem, 6) && !memcmp(byItem, kByItem, 6))
+        g_bmItemState = (BmStateFn)DetourCdecl(byItem, 6, (void*)HookedBmItemState);
+    else
+        Log("room weapon filter: the menu's question by item isn't where it was: an added weapon looks free where it can't be bought");
     bool popOk = Readable(popGet, 5) && popGet[0] == 0xa1 && *(DWORD*)(popGet + 1) == 0x02edea10 + g_fmHwDelta && // mov eax, [its instance]
                   Readable(pop, 10) && !memcmp(pop, kPop, 6) &&
                  Readable(popDm, 10) && !memcmp(popDm, kPop, 6);
