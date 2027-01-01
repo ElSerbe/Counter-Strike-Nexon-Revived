@@ -2650,6 +2650,7 @@ static bool CoopUnstick(void* bot, BotState& st, V3 pos); // scenario_orders.inl
 static bool HuntGoal(void* bot, BotState& st, V3 pos, V3& goal); // scenario_orders.inl
 static bool BlastAway(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove); // modes/scenario_blast.inl
 static bool BlastAt(V3 goal);
+static bool ErGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove); // modes/scenario_errands.inl
 static void DwGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove, float now); // modes/scenario_deep_water.inl
 static void HsTargetBots(DWORD delta);                          // modes/human_scenario.inl
 static bool CoopMode();
@@ -3860,6 +3861,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
         ; // Zombie Files: a weapon box to fetch (modes/zombie_files.inl)
     else if ((!st.ordered || st.order == ORDER_INDEPENDENT) && BbGoal(bot, st, pos, goal, arrive, wantMove))
         ; // Big Battle: its post in the front line (modes/big_battle.inl)
+    else if ((!st.ordered || st.order == ORDER_INDEPENDENT) && ErGoal(bot, st, pos, goal, arrive, wantMove))
+        ; // Zombie Scenario: its supply box, a health station, the barrier's machine (modes/scenario_errands.inl)
     else
     switch (st.order)
     {
@@ -7859,6 +7862,8 @@ static void GiveOrder(Order order, void* by, const std::vector<void*>* only); //
 #include "modes/scenario_left_behind.inl" // the co-op modes: bots far behind come along
 #include "modes/scenario_result.inl" // the scenarios' own result window
 #include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
+#include "modes/scenario_errands.inl" // Zombie Scenario: the bots take their supply boxes, use the stations and pay for the barrier (#438, #439)
+#include "modes/scenario_spread.inl" // the scenario modes: the AI players don't stand inside each other
 #include "modes/scenario_drop_boxes.inl" // Zombie Scenario: supply boxes out of reach moved to the players (#159)
 #include "custom_weapons.inl" // weapons of our own from mods (mod.json), played on the server on a carrier knife
 #include "bot_damage.inl" // the room options for what the AI players do to zombies
@@ -10465,6 +10470,10 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice)
         __try { LedgeJump(fakeclient, *dbg, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)
+        __try { SoStep(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0)
+        __try { ErStep(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { DwStep(fakeclient, *dbg, aim, fwd, side, up, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { TrapStep(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -12015,6 +12024,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookShopPoses(ui);
             GuardGameUiRandomMap(ui);
             GuardGameUiCards(ui);
+            GuardGameUiTransfer(ui);
             GuardGameUiNoMaps(ui); // missing_records.inl
             HookTaskbarButton(GAMEUI_VIP_PAGE, GAMEUI_VIP_RETURN, (void*)VipStub, &g_vipReturn, "VIP");
             HookTaskbarButton(GAMEUI_QUEST_PAGE, GAMEUI_QUEST_RETURN, (void*)MissionsStub, &g_questReturn, "Missions");

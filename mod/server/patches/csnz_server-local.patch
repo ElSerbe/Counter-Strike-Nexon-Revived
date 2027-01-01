@@ -34242,7 +34242,7 @@ index d2a28c1..6d0131c 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..ee90cb5 100644
+index b7b0aaa..ee260f4 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
 @@ -1,5 +1,81 @@
@@ -34564,7 +34564,18 @@ index b7b0aaa..ee90cb5 100644
  	case PacketId::Report:
  		g_UserManager.OnReportPacket(msg, s);
  		break;
-@@ -450,6 +606,12 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -432,6 +588,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+ 	case PacketId::Messenger:
+ 		g_UserManager.OnMessengerPacket(msg, s);
+ 		break;
++	case PacketId::Gift_Item: // offline build: the inventory's Transfer (a crafting item to another player)
++		if (g_UserManager.GetUserBySocket(s))
++			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(s, "Nothing was sent and nothing was used: crafting items can't be transferred to other players here.");
++		break;
+ 	case PacketId::UserSurvey:
+ 		g_UserManager.OnUserSurveyPacket(msg, s);
+ 		break;
+@@ -450,6 +610,12 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Voxel:
  		g_VoxelManager.OnPacket(msg, s);
  		break;
@@ -34577,7 +34588,7 @@ index b7b0aaa..ee90cb5 100644
  	case PacketId::ClassMod:
  		g_UserManager.OnClassModPacket(msg, s);
  		break;
-@@ -463,6 +625,7 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -463,6 +629,7 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  
  void CServerInstance::OnSecondTick()
  {

@@ -75,6 +75,41 @@ struct SightKept
 };
 static SightKept g_sightKept[32768]; // 32 players by 256 others by 4 parts of a body: each has its own place
 
+// Where teammates walk through each other (the scenario modes) the eye can be inside somebody else's body: the line ended there at once
+// and the AI player saw nothing, all nine standing in the same spot with the zombies on top of them (zs_crack1, 2027-01-01: they fired
+// 1 % of the time). It begins where it comes out of the people it's inside of.
+static V3 SightOut(V3 from, V3 to, void* skip, void* target)
+{
+    for (int round = 0; round < 3; round++)
+    {
+        bool moved = false;
+        for (void* e : SightBodies())
+        {
+            if (e == skip || e == target || !(F<int>(Vars(e), EV_FLAGS) & 8 /* FL_CLIENT */) || !SightBody(e))
+                continue;
+            unsigned char* v = Vars(e);
+            const float *lo = (float*)(v + EV_ABSMIN), *hi = (float*)(v + EV_ABSMAX);
+            float a[3] = { from.x, from.y, from.z }, d[3] = { to.x - from.x, to.y - from.y, to.z - from.z }, out = 1;
+            bool inside = true;
+            for (int k = 0; k < 3; k++)
+            {
+                inside = inside && a[k] > lo[k] && a[k] < hi[k];
+                if (fabsf(d[k]) > 0.001f)
+                    out = (std::min)(out, ((d[k] > 0 ? hi[k] : lo[k]) - a[k]) / d[k]);
+            }
+            const float len = Len(to - from);
+            if (!inside || len < 1.0f)
+                continue;
+            out = (std::min)(0.95f, out + 2.0f / len);
+            from = from + (to - from) * out;
+            moved = true;
+        }
+        if (!moved)
+            break;
+    }
+    return from;
+}
+
 // a line to `target`: true, nothing on the way. False, and tr.pHit what is (it may be the target itself)
 static bool SightLineNow(V3 from, V3 to, void* skip, void* target, TraceResult& tr)
 {
@@ -86,6 +121,7 @@ static bool SightLineNow(V3 from, V3 to, void* skip, void* target, TraceResult& 
         if (!SightBoxOnLine(target, end, end, 4.0f))
             return false;
     }
+    from = SightOut(from, to, skip, target);
     bool somebody = false;
     for (void* e : SightBodies())
         if (e != skip && e != target && SightBody(e) && SightBoxOnLine(e, from, to, SIGHT_PAD))

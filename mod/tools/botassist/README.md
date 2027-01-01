@@ -1062,6 +1062,12 @@ time; zombies wait for a countdown at the start and get stronger in the last 30 
 
 ## What the bots' money buys in the scenario modes (15, 17, 59)
 
+`modes/scenario_errands.inl` (#438, #439, 2027-01-01). Zombie Scenario and Disaster Zone: with nothing within 320 units and no order, an
+AI player takes the supply box that's its own (each box is for one player), uses the stations with health ($5000) and armor ($1000), and
+pays for the barrier at Double Gate's machine ($5000 a level, 28 the most; one at a time, and it keeps $2000). `modes/scenario_spread.inl`:
+teammates walk through each other there, so they step aside when one stands inside somebody; `sight.inl` sees out of the body it's inside
+of. `modes/scenario_deep_water.inl` (#442): what's in deep water is shot at from dry ground, and who falls in swims to a ladder.
+
 `modes/scenario_buys.inl` (#326, 2026-12-25). A bot's draw didn't look at the price: with a weapon over $7500 in its filter it tried four
 times and stayed with the gun the mode gives, and each try bought a random pistol first, so in the end not even a cheaper one, nor its
 melee weapon, was within reach. `ScFit` prices the draw (`EcoPrice`, what the buy menu shows) before anything is bought: a primary
@@ -1386,7 +1392,8 @@ fixed spots, builds planned, sent, done or refused, unreachable resources, order
   4 `FUN_113057b0` saves and restarts the map. It only reaches what can be walked from that bot's spawn. `CCSBot::Spawn` starts it by itself on a map without a mesh (no area loaded, and engine function 200's interface doesn't object). `HookedSaveNav` refuses to save a mesh with no areas.
 - `nav_restore` renames the file to `.old` and restarts.
 - Drawn links (`wp_help` in game), `Bin/botassist_nav/<map>.links`: `point x y z` lines (feet, numbered from 0 in order),
-  then `link a b walk|jump|crouch|ladder|drop [oneway]`. `wp_add [kind] [oneway]` adds a point at your feet and, with a kind
+  then `link a b walk|jump|crouch|ladder|drop [oneway]`. `wall x y z`: the mesh's area there is something in the way
+  (an invisible block), nobody is sent into it. Climbs nobody can make are closed by themselves in every map (`nav_cliffs.inl`). `wp_add [kind] [oneway]` adds a point at your feet and, with a kind
   (`link`: guessed from the height: up 18-64 jump, more ladder, down more than 64 drop), joins it from the point added before;
   `wp_link [a b] [kind] [oneway]` (no numbers: the last two added), `wp_unlink`, `wp_del [n]` (none: nearest within 256),
   `wp_list` (20 nearest, with their links), `wp_clear` (to `.old`), `wp_show` (beams every second: posts for points, lines

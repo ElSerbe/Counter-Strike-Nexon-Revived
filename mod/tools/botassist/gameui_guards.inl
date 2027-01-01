@@ -178,3 +178,51 @@ static void GuardGameUiCards(HMODULE gameUi)
     g_cardsRevealTramp = (CardsRevealFn)DetourCdecl(fn, 6, (void*)GuardedCardsReveal);
     Log("GameUI: closed windows of cards are forgotten %s", g_cardsRevealTramp ? "(no crash with a second box)" : "(NOT hooked)");
 }
+
+// ---------------------------------------------------------------- GameUI: the window to transfer crafting items
+// Opening it closed the game (#443, the Crafting Item Duffle Bag): the code gives its two texts the name first and then how many
+// (Korean's order), and the English ones say "%d %s": the 1 was read as the name's address. Each %s gets the next name
+// and each %d the next number, in whatever order the language has them.
+static const DWORD GAMEUI_TRANSFER_CALLS[] = { 0x105e4e0d, 0x105e2278 }; // call sprintf(out, format, name, 1[, name, how many])
+static const DWORD GAMEUI_SPRINTF = 0x10171b80;
+
+static int __cdecl TransferText(char* out, const char* format, const char* name1, int count1, const char* name2, int count2)
+{
+    static const size_t ROOM = 512;
+    const char* names[] = { name1, name2 };
+    const int counts[] = { count1, count2 };
+    int n = 0, c = 0;
+    std::string text;
+    for (const char* p = format; p && *p; p++)
+    {
+        if (p[0] == '%' && p[1] == 's' && n < 2)
+            text += Readable(names[n], 1) ? names[n] : "", n++, p++;
+        else if (p[0] == '%' && p[1] == 'd' && c < 2)
+            text += std::to_string(counts[c++]), p++;
+        else
+            text += *p;
+    }
+    strncpy(out, text.c_str(), ROOM - 1);
+    out[ROOM - 1] = 0;
+    return (int)text.size();
+}
+
+static void GuardGameUiTransfer(HMODULE gameUi)
+{
+    const DWORD delta = (DWORD)gameUi - 0x10000000;
+    int done = 0;
+    for (DWORD at : GAMEUI_TRANSFER_CALLS)
+    {
+        unsigned char* p = (unsigned char*)(at + delta);
+        if (!Readable(p, 5) || *p != 0xe8 || (DWORD)p + 5 + *(DWORD*)(p + 1) != GAMEUI_SPRINTF + delta)
+            continue;
+        DWORD old;
+        if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old))
+            continue;
+        *(DWORD*)(p + 1) = (DWORD)TransferText - ((DWORD)p + 5);
+        VirtualProtect(p, 5, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), p, 5);
+        done++;
+    }
+    Log("GameUI: the window to transfer crafting items: %d of 2 texts in any language's order", done);
+}
