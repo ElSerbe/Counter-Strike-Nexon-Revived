@@ -831,6 +831,8 @@ The launcher compiles them and asks the player before using them, saying what th
 | `weapon_busy(id)` | are they loading it or have they just fired? Not the moment for another animation |
 | `weapon_in_hand(id)` | its entity, for everything else in AMX Mod X |
 
+What it fires or throws (its `"shot"`) is an entity with the `"model"` you gave it. `pev_owner` is the player who fired it and `pev_team` their side (1 Terrorists, 2 Counter-Terrorists), so a plugin can leave them and their team alone.
+
 ```pawn
 #include <amxmodx>
 #include <csnz_weapons>

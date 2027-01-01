@@ -507,6 +507,8 @@ static bool CsSpawn(void* owner, const CsShotPtr& s, V3 at, V3 vel, bool own, bo
         F<int>(v, SF_EV_RENDERMODE) = 5; // additive
         F<float>(v, SF_EV_RENDERAMT) = puff ? 180.0f : 255.0f;
     }
+    F<void*>(v, EV_OWNER) = owner; // for the mods' plugins (#453): pev->owner and pev->team, as the game's own grenades have them
+    F<int>(v, EV_TEAM) = F<int>(Vars(owner), EV_FLAGS) & FL_CLIENT && PrivateOf(owner) ? F<int>((unsigned char*)PrivateOf(owner), PLAYER_TEAM) : F<int>(Vars(owner), EV_TEAM);
     float* fv = (float*)(v + EV_VELOCITY);
     fv[0] = vel.x, fv[1] = vel.y, fv[2] = vel.z;
     CsFace(v, vel);
