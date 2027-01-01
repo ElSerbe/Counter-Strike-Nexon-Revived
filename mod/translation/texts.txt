@@ -673,7 +673,7 @@
 "Connection: Keep-Alive"	""
 "User-Agent: cpprestsdk/2.10.2"	""
 "Mod Shop"	""
-"What your mods sell, yours for good. The launcher's Mods window says which ones sell their things."	""
+"What your mods sell and the soldiers of Metal Arena, yours for good. The launcher's Mods window says which ones sell their things."	""
 "Weapon paints"	""
 "The server couldn't do that:"	""
 "The other player"	""

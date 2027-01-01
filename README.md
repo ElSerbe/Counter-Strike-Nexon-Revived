@@ -369,7 +369,9 @@ spends Item Extension Coupons, one a day. The coupons come from taking things ap
 
 **Shop**: a whole page of a pass can be bought at once, with the total shown first. The Daily Armory, the Black Market and
 the Rift Exchange change their stock every six hours (0:00, 6:00, 12:00 and 18:00). The Supply Depot sells every decoder,
-for 500 to 4,000 medals. You can hold up to 20,000 medals.
+for 500 to 4,000 medals, and for 300 the **Mod Character Decoder**: half of its prizes are characters for good that you don't
+have yet, the soldiers of the Vanguard Company and of Metal Arena and the characters of your mods. The Metal Arena ones are
+in the **Mod Shop** too, for 175 medals each. You can hold up to 20,000 medals.
 
 **Encyclopedia** (the lobby's **Info** button): every weapon, character, costume and item of the game, the ones you don't have
 in grey. Right click on one for what it does and where to get it here. The **Mode** tab explains each mode and starts a match.

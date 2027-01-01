@@ -782,6 +782,33 @@ static bool MiSlot(int at, DWORD was, void* now, void** old, DWORD delta, DWORD 
     return true;
 }
 
+// The Decoder window takes its prizes' names and pictures from a table of the shop's products (relation_product_ver2.csv, hw.dll's
+// 0x0268a650), which has a row for every item number of the game but 1057-2000: a mod's item with one of those was "(1529) is not
+// found" in the list (the Vanguard Titan, 2027-01-01). Without a row the game makes one that is the same as any other's but for the
+// item, its row and the class: for a mod's item it becomes a proper one
+typedef DWORD*(__fastcall* MiProductFn)(void* table, void* edx, int product);
+static MiProductFn g_miProduct = nullptr;
+static DWORD g_miProductDelta = 0;
+static DWORD* __fastcall HookedMiProduct(void* table, void* edx, int product)
+{
+    static std::map<int, DWORD*> made; // (the game's is a new one each time)
+    auto it = made.find(product);
+    if (it != made.end())
+        return it->second;
+    DWORD* row = g_miProduct(table, edx, product);
+    if (!row || row[0] != 0x02c20bf4 + g_miProductDelta || !MiFind(product))
+        return row;
+    void** items = ((void**(__cdecl*)())(0x02565900 + g_miProductDelta))(); // (Item.csv's rows)
+    DWORD item = (DWORD)((void*(__fastcall*)(void*, void*, int))(*(void***)items)[0xc / 4])(items, nullptr, product);
+    if (!item)
+        return row;
+    row[0] = 0x02c20d38 + g_miProductDelta;
+    row[2] = product;
+    ((void(__fastcall*)(void*, void*, DWORD))(0x0255c400 + g_miProductDelta))(row + 3, nullptr, item); // (kept in four pieces)
+    made[product] = row;
+    return row;
+}
+
 static void MiHookMenu() // Watcher thread, before the login: the sets come with it
 {
     static bool done = false;
@@ -807,6 +834,9 @@ static void MiHookMenu() // Watcher thread, before the login: the sets come with
     if (!hw || !MiSlot(0x34, 0x02556ba0, (void*)HookedMiOwned, (void**)&g_miOwned, delta, 0x02c01fe0) ||
         !MiSlot(0x50, 0x02542fd0, (void*)HookedMiWeaponState, (void**)&g_miWeaponState, delta))
         Log("mod items: hw.dll isn't the expected one: a weapon whose base isn't owned shows as expired");
+    g_miProductDelta = delta;
+    if (!hw || !MiSlot(4, 0x0268a650, (void*)HookedMiProduct, (void**)&g_miProduct, delta, 0x02c20cb8))
+        Log("mod items: hw.dll isn't the expected one: some of the mods' items have no name in the Decoder window");
 }
 
 // Putting a weapon in a set from inside a match (the buy menu with the set's button): client.dll 0x02939140 says which item goes

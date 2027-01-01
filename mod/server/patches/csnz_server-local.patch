@@ -27447,7 +27447,7 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..252f4c3
+index 0000000..3f4a6e1
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
 @@ -0,0 +1,2280 @@
@@ -27670,7 +27670,7 @@ index 0000000..252f4c3
 +	shop.id = MOD_SHOP;
 +	shop.name = "Mod Shop";
 +	shop.type = "Mods";
-+	shop.description = "What your mods sell, yours for good. The launcher's Mods window says which ones sell their things.";
++	shop.description = "What your mods sell and the soldiers of Metal Arena, yours for good. The launcher's Mods window says which ones sell their things.";
 +	shop.cost = 0;
 +	shop.mods = true;
 +	shop.theme = { "#123028", "#4fd1a5" };
