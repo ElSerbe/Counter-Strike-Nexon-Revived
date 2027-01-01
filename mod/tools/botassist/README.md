@@ -126,6 +126,8 @@ item_extend.inl shows the inventory's own [Extend] / [Make Perm] button on every
 (#355: hw.dll's item records, vfunc 0xa8; the game only had it for its 180 oldest weapons). The server spends the coupons (item 676, a
 day each) and answers with packet 78, type 16, which closes the window and tells the new date.
 
+texture_filter.inl: anisotropic filtering that stays (`cl_anisotropic`, `filter=` in botassist_view.txt): each texture gets it as the engine loads it.
+
 bullet_holes.inl gives each material its own bullet holes (#357): concrete, metal, wood, tiles, earth, plastic, glass and snow, four of
 each, drawn by `mod/tools/gen_bullet_holes.py` into `effects/csnzr_holes.wad` (`Bin/botassist_effects`). The launcher packs it as
 `spray/csnzr_holes.wad`; the engine's search for `spray/*.wad` doesn't look in our archive, so it's loaded when the engine opens

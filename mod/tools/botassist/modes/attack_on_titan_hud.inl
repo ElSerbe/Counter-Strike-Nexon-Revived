@@ -152,6 +152,7 @@ static int HmText(int x, int y, const char* text, const int* color, int alpha, b
 
 static void HcDraw(); // hud_custom.inl: the player's own HUD
 static void MpDraw(); // mission_panel.inl: the orders and missions, with a key
+static void TfFrame(); // texture_filter.inl: textures sharp in the distance
 static void KtFrame(); // music_kit.inl: songs of the player's own
 static int HookedClHudRedraw(float time, int intermission)
 {
@@ -162,6 +163,7 @@ static int HookedClHudRedraw(float time, int intermission)
     HcDraw();
     MpDraw();
     KtFrame();
+    TfFrame();
     __try
     {
         AotHudDraw();

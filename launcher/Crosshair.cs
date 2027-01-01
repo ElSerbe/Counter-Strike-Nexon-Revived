@@ -158,6 +158,7 @@ namespace CsnzLauncher
         // the weapon in hand (view_weapon.inl): tenths of a unit from the game's place, its field of view, and how much of each movement
         public int GunRight, GunForward, GunUp, GunFov = 90, GunWalk = 100, CameraWalk = 100, GunLag, GunCamera = 100;
         public bool GunSide;
+        public int Filter = 0; // texture_filter.inl: textures sharp in the distance, 2 to 16
         public int Holes = 1; // bullet_holes.inl: the marks of bullets by what they hit
         public int Hud; // hud_style.inl: 0 as the mode has it, 1 the new HUD, 2 the old one
         public int Shoulder = 1, Third, ThirdBack = 110; // view_third.inl: the camera of third person (0 as the game, 1 right, 2 left); in every mode; how far behind
@@ -204,6 +205,7 @@ namespace CsnzLauncher
                     case "third_distance": v.ThirdBack = Math.Max(50, Math.Min(250, n)); break;
                     case "combos": v.Combos = Math.Max(0, Math.Min(2, n)); break;
                     case "hud": v.Hud = Math.Max(0, Math.Min(2, n)); break;
+                    case "filter": v.Filter = Math.Max(0, Math.Min(16, n)); break;
                     case "holes": v.Holes = Math.Max(0, Math.Min(1, n)); break;
                     case "fov_angle": case "fov_horplus": case "fov_lerp": v.Fov.Add(l[0].Trim() + "=" + l[1].Trim() + "\r\n"); break;
                 }
@@ -219,7 +221,7 @@ namespace CsnzLauncher
                 "\r\ncrosshair_amount=" + Amount + "\r\ncrosshair_stretch=" + Stretch + "\r\ncrosshair_jump=" + Jump + "\r\ncrosshair_close=" + Close +
                 "\r\ngun_right=" + GunRight + "\r\ngun_forward=" + GunForward + "\r\ngun_up=" + GunUp + "\r\ngun_fov=" + GunFov + "\r\ngun_walk=" + GunWalk + "\r\ngun_walk_style=" + (GunSide ? "side" : "game") +
                 "\r\ncamera_walk=" + CameraWalk + "\r\ngun_lag=" + GunLag + "\r\ngun_camera=" + GunCamera +
-                "\r\ntracers=" + Tracers + "\r\nfeet=" + Feet + "\r\ncombos=" + Combos + "\r\nholes=" + Holes + "\r\nhud=" + Hud + "\r\nshoulder=" + Shoulder + "\r\nthird=" + Third + "\r\nthird_distance=" + ThirdBack + "\r\n" + string.Concat(Fov), new UTF8Encoding(false));
+                "\r\ntracers=" + Tracers + "\r\nfeet=" + Feet + "\r\ncombos=" + Combos + "\r\nholes=" + Holes + "\r\nhud=" + Hud + "\r\nfilter=" + Filter + "\r\nshoulder=" + Shoulder + "\r\nthird=" + Third + "\r\nthird_distance=" + ThirdBack + "\r\n" + string.Concat(Fov), new UTF8Encoding(false));
             if (File.Exists(file))
                 File.Replace(fresh, file, null);
             else
@@ -351,7 +353,8 @@ namespace CsnzLauncher
         static readonly (string Name, int Value)[] ComboKinds = { ("Off", 0), ("My kills", 1), ("Everybody's kills", 2) };
         static readonly (string Name, int Value)[] Shoulders = { ("Behind the head, as the game", 0), ("Over the right shoulder", 1), ("Over the left shoulder", 2) };
         static readonly (string Name, int Value)[] Huds = { ("As each mode has it", 0), ("The new one in every mode", 1), ("The old one in every mode", 2) };
-        readonly ComboBox tracers, combos, shoulder, hud;
+        static readonly (string Name, int Value)[] Filters = { ("As the game has them", 0), ("2x", 2), ("4x", 4), ("8x", 8), ("16x", 16) };
+        readonly ComboBox tracers, combos, shoulder, hud, filter;
         readonly Slider thirdBack;
         readonly GunPreview gun;
         readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text, Bounds = new Rectangle(190, 8, 344, 28) };
@@ -496,6 +499,7 @@ namespace CsnzLauncher
             third = Switch("Third person in every mode", new Rectangle(0, 350, 534, 28), v => file.Third = v ? 1 : 0);
             thirdBack = Bar("How far behind", 384, 50, 250, 5, 110, v => file.ThirdBack = (int)v);
             Note("It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".", 420, 66);
+            filter = Choice("Sharp textures in the distance", 494, Filters, v => file.Filter = v);
             page = pages[4];
             tracers = Choice("Bullet tracers", 6, TracerKinds, v => file.Tracers = v);
             Note("A line of light behind the bullets. Some of the game's weapons have their own; this gives them to all.", 40, 46);
@@ -621,6 +625,7 @@ namespace CsnzLauncher
             shoulder.SelectedIndex = file.Shoulder;
             holes.Checked = file.Holes > 0;
             hud.SelectedIndex = file.Hud;
+            filter.SelectedIndex = file.Filter >= 16 ? 4 : file.Filter >= 8 ? 3 : file.Filter >= 4 ? 2 : file.Filter >= 2 ? 1 : 0;
             tracers.SelectedIndex = Math.Max(0, Array.FindLastIndex(TracerKinds, k => k.Value <= file.Tracers));
             combos.SelectedIndex = file.Combos;
             kind.SelectedIndex = file.Spread ? 3 : cross.Style == 5 ? 1 : cross.Style == 4 || cross.Style == 1 ? 0 : 2;

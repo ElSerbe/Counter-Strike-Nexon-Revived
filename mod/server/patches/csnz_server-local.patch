@@ -3077,10 +3077,10 @@ index 530382d..7319d87 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..0c67cd4
+index 0000000..ca247c1
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1439 @@
+@@ -0,0 +1,1520 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -3091,6 +3091,8 @@ index 0000000..0c67cd4
 +#include "serverinstance.h"
 +#include "csvtable.h"
 +#include "interface/iuser.h"
++#include "interface/iroom.h"
++#include "room/gamematch.h"
 +#include "user/userinventoryitem.h"
 +#include "main.h"
 +#include "packetmanager.h"
@@ -3367,6 +3369,8 @@ index 0000000..0c67cd4
 +	int PermanentChance(int rank, const Durable& d) { return d.permanent ? ByRank(g_Rules.permanentPercent, rank, 0) : 0; }
 +
 +	json Decoders(IUser* user);
++	json TimedCopiesJson(IUser* user);
++
 +	json Build(IUser* user)
 +	{
 +		json blueprints = json::array();
@@ -3406,6 +3410,7 @@ index 0000000..0c67cd4
 +		return {
 +			{ "points", Points(user) },
 +			{ "decoders", Decoders(user) },
++			{ "timed", TimedCopiesJson(user) },
 +			{ "blueprints", blueprints },
 +			{ "durables", durables },
 +			{ "weapons", weapons },
@@ -3434,6 +3439,80 @@ index 0000000..0c67cd4
 +	}
 +
 +	// up to 10 decoders of one kind at once; the page asks again until there are none left and adds it all up
++	// copies for some days of weapons, characters and accessories the player has for good too (Discord, 2026-12-30): with nothing left
++	// to do but fill the inventory. One that's locked isn't among them; the ones with something on them say so, and the page leaves them out
++	vector<CUserInventoryItem> TimedCopies(IUser* user)
++	{
++		vector<CUserInventoryItem> inventory, copies;
++		g_UserDatabase.GetInventoryItems(user->GetID(), inventory);
++		map<int, bool> forGood; // whether that copy can be the one in use from then on
++		for (auto& i : inventory)
++			if (i.m_nItemID && i.m_nExpiryDate == 0)
++				forGood[i.m_nItemID] = forGood[i.m_nItemID] || i.m_nInUse;
++		for (auto& i : inventory)
++		{
++			if (!i.m_nItemID || i.m_nExpiryDate <= 0 || i.m_nLockStatus || CItemManager::IsCountableItem(i.m_nItemID) || !ItemCell(i.m_nItemID, "DisReward1"))
++				continue;
++			string cls = ItemClassName(i.m_nItemID);
++			auto other = forGood.find(i.m_nItemID);
++			if (other == forGood.end() || (i.m_nStatus && !other->second) || (cls != "Equipment" && cls != "Class" && ItemCell(i.m_nItemID, "Category") != 12))
++				continue;
++			copies.push_back(i);
++		}
++		return copies;
++	}
++
++	json TimedCopiesJson(IUser* user)
++	{
++		json list = json::array();
++		int now = (int)g_pServerInstance->GetCurrentTime();
++		for (auto& i : TimedCopies(user))
++		{
++			json j = ItemJson(i.m_nItemID);
++			j["slot"] = i.m_nSlot;
++			j["days"] = i.m_nExpiryDate < CSO_EXPIRY_DATE_MIN ? i.m_nExpiryDate : max(1, (i.m_nExpiryDate - now) / 1440 + 1);
++			j["worked"] = i.m_nEnhancementLevel > 0 || i.m_nPaintID > 0 || i.m_nPartSlot1 > 0 || i.m_nPartSlot2 > 0;
++			list.push_back(j);
++		}
++		return list;
++	}
++
++	json TakeApart(IUser* user, const json& in, int& status)
++	{
++		auto fail = [&](int code, const string& message) { status = code; return json{ { "error", message } }; };
++		if (user->GetCurrentRoom() && user->GetCurrentRoom()->GetGameMatch())
++			return fail(409, "Not during a match.");
++		set<int> asked;
++		if (in.contains("slots") && in["slots"].is_array())
++			for (auto& s : in["slots"])
++				if (s.is_number_integer())
++					asked.insert(s.get<int>());
++		map<int, int> rewards;
++		int done = 0;
++		for (auto& item : TimedCopies(user))
++		{
++			if (!asked.count(item.m_nSlot))
++				continue;
++			const CUserInventoryItem taken = item;
++			if (!g_ItemManager.RemoveItem(user->GetID(), user, item))
++				continue;
++			DisassemblyRewards(taken, rewards);
++			done++;
++		}
++		if (!done)
++			return fail(409, "None of them are in your inventory any more.");
++		json got = json::array();
++		for (auto& r : rewards)
++			if (g_ItemManager.AddItem(user->GetID(), user, r.first, r.second, 0) == ITEM_ADD_SUCCESS)
++				got.push_back(ItemJson(r.first, r.second));
++			else
++				Logger().Warn("Disassembly: user %d couldn't get %d x %d (inventory full?)\n", user->GetID(), r.second, r.first);
++		Logger().Info("Disassembly: user %d took %d timed copies apart on the Craft page\n", user->GetID(), done);
++		json out = Build(user);
++		out["apart"] = { { "count", done }, { "got", got } };
++		return out;
++	}
++
 +	json OpenDecoders(IUser* user, const json& in, int& status)
 +	{
 +		auto fail = [&](int code, const string& message) { status = code; return json{ { "error", message } }; };
@@ -3835,6 +3914,8 @@ index 0000000..0c67cd4
 +		return Combine(user, in, status);
 +	if (action == "openDecoders")
 +		return OpenDecoders(user, in, status);
++	if (action == "takeapart")
++		return TakeApart(user, in, status);
 +	status = 400;
 +	return { { "error", "Unknown action." } };
 +}
@@ -18590,15 +18671,16 @@ index 0000000..fb95ed2
 +}
 diff --git a/src/manager/savedbots.cpp b/src/manager/savedbots.cpp
 new file mode 100644
-index 0000000..1b66bcf
+index 0000000..08ef45c
 --- /dev/null
 +++ b/src/manager/savedbots.cpp
-@@ -0,0 +1,688 @@
+@@ -0,0 +1,735 @@
 +// Offline build: the player's own AI players (savedbots.h).
 +#include "savedbots.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
 +#include "packetmanager.h"
++#include "guestprofile.h"
 +#include "common/logger.h"
 +#include "common/utils.h"
 +#include "interface/iuser.h"
@@ -18752,12 +18834,52 @@ index 0000000..1b66bcf
 +		f << All().dump(1, ' ', false, json::error_handler_t::replace);
 +	}
 +
++	int NewID(const json& mine)
++	{
++		int id = 0;
++		for (auto& x : mine)
++			id = max(id, Int(x, "id", 0));
++		return id + 1;
++	}
++
 +	json& Of(int userID)
 +	{
 +		json& mine = All()[to_string(userID)];
 +		if (!mine.is_array())
 +			mine = json::array();
 +		return mine;
++	}
++
++	// One list for every account of this PC (Discord, 2026-12-30), when the player wants: kept under a number no account has, and each
++	// one remembers whose it was ("from"), to go back there. Whoever comes from another PC has none here, as always
++	const int SHARED = 1 << 30;
++	bool IsShared() { return All().value("shared", false); }
++	int Owner(int userID) { return userID > 0 && IsShared() && !GuestProfiles::IsGuest(userID) ? SHARED : userID; }
++
++	void Share(bool on, int userID)
++	{
++		json& all = All();
++		vector<pair<string, json>> lists;
++		for (auto it = all.begin(); it != all.end(); ++it)
++			if (it.value().is_array() && (it.key() == to_string(SHARED)) != on && (!on || !GuestProfiles::IsGuest(atoi(it.key().c_str()))))
++				lists.push_back({ it.key(), it.value() });
++		for (auto& l : lists)
++			all.erase(l.first);
++		all["shared"] = on;
++		for (auto& l : lists)
++			for (auto& b : l.second)
++			{
++				if (!b.is_object())
++					continue;
++				int to = on ? SHARED : Int(b, "from", userID);
++				if (on)
++					b["from"] = atoi(l.first.c_str());
++				else
++					b.erase("from");
++				b["id"] = NewID(Of(to));
++				Of(to).push_back(b);
++			}
++		Save();
 +	}
 +
 +	json* Find(int userID, int id)
@@ -18868,7 +18990,7 @@ index 0000000..1b66bcf
 +	// into the room, by its own name: an AI player the server named the same gives it up
 +	const RoomBot* PutIn(CRoom* room, IUser* host, const json& saved, int asked = 0)
 +	{
-+		RoomBot b = Read(saved, host->GetID(), TeamFor(room, host, saved, asked), Against(room, saved));
++		RoomBot b = Read(saved, Owner(host->GetID()), TeamFor(room, host, saved, asked), Against(room, saved));
 +		for (auto& other : room->GetBots())
 +			if (other.name == b.name)
 +			{
@@ -18902,14 +19024,6 @@ index 0000000..1b66bcf
 +			name.pop_back();
 +		return name;
 +	}
-+
-+	int NewID(const json& mine)
-+	{
-+		int id = 0;
-+		for (auto& x : mine)
-+			id = max(id, Int(x, "id", 0));
-+		return id + 1;
-+	}
 +}
 +
 +int SavedBots::OnRoomCreated(CRoom* room, IUser* host)
@@ -18917,8 +19031,8 @@ index 0000000..1b66bcf
 +	if (!room || !host || room->GetSettings()->familyBattle)
 +		return 0;
 +	int n = 0;
-+	for (auto& b : Of(host->GetID()))
-+		if (b.value("auto", false) && !InRoom(room, host->GetID(), Int(b, "id", 0)))
++	for (auto& b : Of(Owner(host->GetID())))
++		if (b.value("auto", false) && !InRoom(room, Owner(host->GetID()), Int(b, "id", 0)))
 +		{
 +			if (!PutIn(room, host, b))
 +				break; // (the room is full)
@@ -18933,7 +19047,7 @@ index 0000000..1b66bcf
 +{
 +	if (!room || !host || room->GetSettings()->familyBattle)
 +		return 0;
-+	int userID = host->GetID(), in = 0, n = 0;
++	int userID = Owner(host->GetID()), in = 0, n = 0;
 +	for (auto& b : room->GetBots())
 +		in += b.saved && b.savedOf == userID;
 +	vector<const json*> always, rest;
@@ -18963,7 +19077,7 @@ index 0000000..1b66bcf
 +
 +void SavedBots::OnBotChanged(IUser* host, CRoom* room, const RoomBot& bot)
 +{
-+	if (json* b = host && room && bot.saved && bot.savedOf == host->GetID() ? Find(host->GetID(), bot.saved) : NULL)
++	if (json* b = host && room && bot.saved && bot.savedOf == Owner(host->GetID()) ? Find(bot.savedOf, bot.saved) : NULL)
 +	{
 +		Write(*b, bot);
 +		Save();
@@ -19119,13 +19233,13 @@ index 0000000..1b66bcf
 +
 +json SavedBots::Api(IUser* user, const string& method, const string& body, int& status)
 +{
-+	int userID = user->GetID();
++	int userID = Owner(user->GetID());
 +	json& mine = Of(userID);
 +	auto list = [&](int one = 0) {
 +		json bots = json::array();
 +		for (auto& b : mine)
 +			bots.push_back(Shown(b));
-+		return json{ { "bots", bots }, { "most", MOST }, { "stats", STATS }, { "one", one }, { "top", TOP_LEVEL } };
++		return json{ { "bots", bots }, { "most", MOST }, { "stats", STATS }, { "one", one }, { "top", TOP_LEVEL }, { "shared", IsShared() } };
 +	};
 +	auto fail = [&](int code, const string& message) {
 +		status = code;
@@ -19140,6 +19254,16 @@ index 0000000..1b66bcf
 +	CRoom* room = static_cast<CRoom*>(user->GetCurrentRoom());
 +	bool editable = room && room->CanManage(user) && room->GetStatus() == RoomStatus::STATUS_WAITING;
 +	const string full = va("You have %d AI players of your own already: delete one first.", (int)MOST);
++	if (action == "share") // {on}: one list for every account of this PC, or each its own
++	{
++		if (GuestProfiles::IsGuest(user->GetID()))
++			return fail(403, "Your AI players are on your own PC.");
++		if (room)
++			return fail(409, "Leave the room first.");
++		if (in.value("on", false) != IsShared())
++			Share(!IsShared(), user->GetID());
++		return Api(user, "GET", "", status);
++	}
 +	if (action == "save") // {bot: its number in the room}: one more of mine
 +	{
 +		RoomBot* b = editable ? room->FindBot(Int(in, "bot", 0)) : NULL;
@@ -19160,6 +19284,8 @@ index 0000000..1b66bcf
 +			b->autoName = false, b->ownSkill = true;
 +			Write(one, *b);
 +			b->skill = OwnSkill(one);
++			if (IsShared())
++				one["from"] = user->GetID();
 +			mine.push_back(one);
 +		}
 +		Save();
@@ -19177,6 +19303,8 @@ index 0000000..1b66bcf
 +			{ "ownSkill", true }, { "skill", 2 }, { "preset", 0 }, { "wear", json::array() }, { "style", 0 }, { "changes", 0 } };
 +		one["t"] = one["ct"] = Side(0, 0, 0, 0);
 +		one["stats"] = Beginner();
++		if (IsShared())
++			one["from"] = user->GetID();
 +		mine.push_back(one);
 +		Save();
 +		return list(id);

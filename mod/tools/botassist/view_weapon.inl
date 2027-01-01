@@ -278,6 +278,7 @@ static const VwNumber VW_NUMBERS[] = {
     { "cl_tracers", &VcSettings::tracers, 1, 0, 10 },            { "cl_feet", &VcSettings::feet, 1, 0, 1 },                     { "cl_combos", &VcSettings::combos, 1, 0, 2 },
     { "cl_holes", &VcSettings::holes, 1, 0, 1 },
     { "cl_hud_style", &VcSettings::hud, 1, 0, 2 },
+    { "cl_anisotropic", &VcSettings::filter, 1, 0, 16 },
     { "cl_shoulder", &VcSettings::shoulder, 1, 0, 2 },           { "cl_thirdperson", &VcSettings::third, 1, 0, 1 },             { "cl_thirdperson_distance", &VcSettings::thirdBack, 1, 50, 250 },
 };
 static void HmCommand(); // hud_marks.inl

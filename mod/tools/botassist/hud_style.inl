@@ -8,6 +8,11 @@
 // "xor eax, eax" (the first mode of the list: old) or "or eax, -1" (none of them: new); the places are found by that code, and only
 // the ones whose table is exactly those six modes are touched (others ask about other modes with the same code).
 // The numbers' pictures are chosen when a map starts: a change in the middle of a match is complete in the next one.
+// The score on top of the screen is the new HUD's: the old one of those six modes has none there, or their own. In the other modes the old
+// one left them without it (Discord), so these parts stay as the mode has them: CHudScoreBoardCommon, CHudMultiplayScoreBoard,
+// CHudZBSScoreBoard, and CHudRoundTimer, whose clock is in that score too.
+static const DWORD HS_SCORE[][2] = { { 0x028205a0, 3504 }, { 0x02821690, 736 }, { 0x02822f60, 192 }, { 0x02823c70, 624 },
+    { 0x02a74aa0, 3280 }, { 0x02a76290, 1104 }, { 0x02a77aa0, 1840 }, { 0x02a789f0, 672 } };
 static std::vector<unsigned char*> g_hsPlaces;
 static int g_hsNow = 0;
 
@@ -67,7 +72,12 @@ static void HudStyleWatch(HMODULE client, int want)
         DWORD old;
         if (!VirtualProtect(p, 6, PAGE_EXECUTE_READWRITE, &old))
             continue;
-        memcpy(p, kinds[want], 6);
+        int kind = want;
+        if (want == 2)
+            for (auto& s : HS_SCORE)
+                if ((DWORD)(p - (unsigned char*)client) + 0x01900000 - s[0] < s[1])
+                    kind = 0;
+        memcpy(p, kinds[kind], 6);
         VirtualProtect(p, 6, old, &old);
     }
     FlushInstructionCache(GetCurrentProcess(), nullptr, 0);

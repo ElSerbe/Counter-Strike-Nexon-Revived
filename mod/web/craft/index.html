@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Craft</title>
 <link rel="stylesheet" href="../bots/bots.css">
-<link rel="stylesheet" href="craft.css?v=20261219d">
+<link rel="stylesheet" href="craft.css?v=20270101a">
 </head>
 <body>
 <header class="topbar">
@@ -13,6 +13,7 @@
     <button type="button" data-tab="craft" class="on">Crafting</button>
     <button type="button" data-tab="combine">Combine materials</button>
     <button type="button" data-tab="decoders">Open decoders</button>
+    <button type="button" data-tab="timed">Timed copies</button>
   </div>
   <div class="points" id="points"></div>
   <button id="close" class="close" type="button" title="Close (Esc)">Close &times;</button>
@@ -60,6 +61,18 @@
   </section>
 </main>
 
+<main id="timedview" class="combine-main hidden">
+  <section class="card wide">
+    <h2>Timed copies</h2>
+    <p class="card-help">Weapons, characters and accessories you have for some days and also own for good. Take the ones you tick apart together, for the same materials as in the inventory. Locked ones aren't here, and the ones with an enhancement, a part or a paint start unticked.</p>
+    <div class="timed-bar">
+      <button id="timedall" class="small" type="button"></button>
+      <button id="timedgo" class="cta" type="button"></button>
+    </div>
+    <div id="timedlist" class="combine-list"></div>
+  </section>
+</main>
+
 <div id="haul" class="result hidden">
   <div class="result-box haul-box">
     <div class="result-title" id="haultitle"></div>
@@ -79,6 +92,6 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
-<script src="craft.js?v=20261219d"></script>
+<script src="craft.js?v=20270101a"></script>
 </body>
 </html>

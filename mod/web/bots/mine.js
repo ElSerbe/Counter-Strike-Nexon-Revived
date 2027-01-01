@@ -47,7 +47,8 @@
     if (b && body.action === "auto") b.auto = body.on;
     if (b && body.action === "delete") mock.splice(mock.indexOf(b), 1);
     if (b && body.action === "update") Object.keys(body).forEach(k => { if (k === "t" || k === "ct" || k === "z") b[k] = Object.assign(b[k] || {}, body[k]); else if (k !== "id" && k !== "action") b[k] = body[k]; });
-    return JSON.parse(JSON.stringify({ bots: mock, most: 31, one: body && body.action === "create" ? mock[mock.length - 1].id : 0 }));
+    if (body && body.action === "share") preview.shared = body.on;
+    return JSON.parse(JSON.stringify({ bots: mock, shared: !!preview.shared, most: 31, one: body && body.action === "create" ? mock[mock.length - 1].id : 0 }));
   }
 
   const one = () => mine.bots.find(b => b.id === selected);
@@ -93,6 +94,7 @@
         <input type="checkbox" data-auto title="It comes to every room you make, and first of all with Fill room" ${b.auto ? "checked" : ""}>
       </div>`).join("");
     $("info").textContent = `${mine.bots.length} of ${mine.most}`;
+    $("shared").checked = !!mine.shared;
   }
 
   // ---------------------------------------------------------------- the sheet
@@ -227,6 +229,11 @@
     $("delete").dataset.sure = "";
     $("delete").textContent = "Delete";
     render();
+  });
+  $("shared").addEventListener("change", async () => {
+    const on = $("shared").checked;
+    await flush();
+    act({ action: "share", on }, on ? "Every account of this PC has them all now." : "Each account has its own again.");
   });
   const create = () => {
     const name = $("newname").value.trim();

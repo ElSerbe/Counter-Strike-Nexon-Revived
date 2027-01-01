@@ -15,6 +15,7 @@
 //   tracers, feet, combos   what else is seen (own_effects.inl)
 //   shoulder, third, third_distance   third person (view_third.inl)
 //   hud             0: as the mode has it, 1: the new one, 2: the old one (hud_style.inl)
+//   filter          2 to 16: textures sharp in the distance (texture_filter.inl); 0: the game's
 //   holes           1: the marks of bullets by what they hit (bullet_holes.inl); 0: the game's
 //
 // The kick. A shot leaves along the view + punchangle, and client.dll's V_CalcNormalRefdef (0x02afb1d0) adds that punch to
@@ -41,6 +42,7 @@ struct VcSettings
     float tracers = 0, feet = 1, combos = 0; // own_effects.inl
     float holes = 1;                         // bullet_holes.inl
     float hud = 0;                           // hud_style.inl
+    float filter = 0;                        // texture_filter.inl
     float shoulder = 1, third = 0, thirdBack = 110;    // view_third.inl
     float fovAngle = 0, fovHorPlus = -1, fovLerp = 0; // view_fov.inl: degrees (0 the game's), 0/1 (-1 the game's), seconds (0 at once)
 };
@@ -137,6 +139,8 @@ static void VcReadFile()
             s.combos = (float)(std::max)(0, (std::min)(2, atoi(v)));
         else if (!strcmp(line, "holes"))
             s.holes = (float)(std::max)(0, (std::min)(1, atoi(v)));
+        else if (!strcmp(line, "filter"))
+            s.filter = (float)(std::max)(0, (std::min)(16, atoi(v)));
         else if (!strcmp(line, "hud"))
             s.hud = (float)(std::max)(0, (std::min)(2, atoi(v)));
         else if (!strcmp(line, "shoulder"))
@@ -181,7 +185,7 @@ static bool VcWriteFile(const VcSettings& s, bool on)
             n(s.kick, 100), n(s.shake, 100), s.code.c_str(), on ? 1 : 0, s.spread ? "spread" : "code", n(s.amount, 100), n(s.stretch, 100), n(s.jump, 100), n(s.close, 1000));
     fprintf(f, "gun_right=%d\r\ngun_forward=%d\r\ngun_up=%d\r\ngun_fov=%d\r\ngun_walk=%d\r\ngun_walk_style=%s\r\ncamera_walk=%d\r\ngun_lag=%d\r\ngun_camera=%d\r\n", n(s.gunRight, 10),
             n(s.gunForward, 10), n(s.gunUp, 10), n(s.gunFov, 1), n(s.gunWalk, 100), s.gunSide ? "side" : "game", n(s.cameraWalk, 100), n(s.gunLag, 100), n(s.gunCamera, 100));
-    fprintf(f, "tracers=%d\r\nfeet=%d\r\ncombos=%d\r\nholes=%d\r\nhud=%d\r\n", n(s.tracers, 1), n(s.feet, 1), n(s.combos, 1), n(s.holes, 1), n(s.hud, 1));
+    fprintf(f, "tracers=%d\r\nfeet=%d\r\ncombos=%d\r\nholes=%d\r\nhud=%d\r\nfilter=%d\r\n", n(s.tracers, 1), n(s.feet, 1), n(s.combos, 1), n(s.holes, 1), n(s.hud, 1), n(s.filter, 1));
     fprintf(f, "shoulder=%d\r\nthird=%d\r\nthird_distance=%d\r\n", n(s.shoulder, 1), n(s.third, 1), n(s.thirdBack, 1));
     if (s.fovAngle || s.fovHorPlus >= 0 || s.fovLerp)
         fprintf(f, "fov_angle=%g\r\nfov_lerp=%g\r\n", s.fovAngle, s.fovLerp);

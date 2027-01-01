@@ -254,6 +254,9 @@ The **Effects** page of the same window. All of it is only on your screen, and w
 
 In the game's console: `cl_tracers`, `cl_feet`, `cl_combos` and `cl_holes`.
 
+**Sharp textures in the distance** (the Camera page, or `cl_anisotropic` 2, 4, 8 or 16 in the console): anisotropic filtering. The game's
+own command for it, `gl_anisotropic`, only reached the textures already loaded and was lost with the next map. 0 is as the game has them.
+
 **Bodies that burst** is an option of the room: Extra Settings > Blood > **Bodies burst**, with explosions and very strong hits, or
 always. Everybody in the room sees it, and it works with zombies and monsters too.
 
@@ -336,6 +339,9 @@ Record and make one with a name, or press **Keep as mine** on one of a room's. E
 - six abilities: reflexes, aim, recoil control, thinking, communication and toughness. They get better with the matches it plays, by
   what it did in them, each up to where its talent goes, so none is the best at everything. It gains levels too.
 
+Each account of the PC has its own. **The same ones for every account of this PC**, under the list, puts them all together; turned off, each
+goes back to the account it was of.
+
 The ones marked **Always comes** join every room you create. **Fill room** brings those first, then the rest of yours in any order,
 then ordinary bots; **Extra Settings**, Bots, says how many of yours at most and how likely each free place is to be for one.
 (The idea of AI friends comes from Loner-Strike, by James Tucker, and from Kannibal on our Discord.)
@@ -390,6 +396,8 @@ cost up to 10,000 medals, but its weapons last longer and are permanent much mor
 **Achievement Shop**: the game's own, in the **Medals** tab of your profile. Each medal you earn gives Achievement Points to
 spend there: name plates, lobby backgrounds, decoders, 7-day decoder supply boxes, the Selective Supply Pass, zombie costumes,
 Skill Perks and characters. To change what it sells, edit `mod/server/CSNZ_Server/bin/Data/HonorMoneyShop.csv`.
+
+**Timed copies** (Craft page): the weapons, characters and accessories you have for some days and also own for good, taken apart together.
 
 **Open decoders** (Craft page): all the ones of a kind at once, ten at a time, with one list of everything at the end.
 

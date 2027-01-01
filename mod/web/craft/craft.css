@@ -74,3 +74,9 @@ html, body { overflow: auto; }
 .prize .s { font-size: 11px; color: var(--muted); }
 .prize.forever { border-color: var(--accent); background: #1d190a; }
 .prize.forever .s { color: var(--accent); }
+.timed-bar { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; }
+.timed-bar .cta { width: auto; margin: 0; padding: 8px 16px; }
+.timed-bar .small { padding: 8px 12px; }
+.comb.timed { cursor: pointer; }
+.result-art.many { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.result-art.many img { width: 72px; height: 44px; object-fit: contain; }

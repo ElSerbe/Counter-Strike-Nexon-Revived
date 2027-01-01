@@ -220,6 +220,55 @@
     else { run.stop = true; renderHaul(); }
   }
 
+  // ---- copies for some days of what's owned for good: taken apart together
+  const skip = new Set(), take = new Set(); // slots unticked by hand; worked ones ticked by hand
+  let sure = false;
+  const ticked = x => x.worked ? take.has(x.slot) : !skip.has(x.slot);
+
+  function renderTimed() {
+    const l = $("timedlist"), list = data.timed || [], n = list.filter(ticked).length, go = $("timedgo"), all = $("timedall");
+    l.innerHTML = "";
+    if (!list.length) l.appendChild(el("div", "card-help", "You have no timed copies of things you own for good."));
+    list.forEach(x => {
+      const c = el("label", "comb dec timed"), box = el("input");
+      box.type = "checkbox";
+      box.checked = ticked(x);
+      box.disabled = busy;
+      box.onchange = () => {
+        if (x.worked) { if (box.checked) take.add(x.slot); else take.delete(x.slot); }
+        else if (box.checked) skip.delete(x.slot); else skip.add(x.slot);
+        sure = false;
+        renderTimed();
+      };
+      c.appendChild(box);
+      c.appendChild(img(x.id));
+      const t = el("div");
+      t.appendChild(el("div", "t", x.name));
+      t.appendChild(el("div", "s", x.days + " day" + (x.days === 1 ? "" : "s") + " left" + (x.worked ? ", with an enhancement, a part or a paint" : "")));
+      c.appendChild(t);
+      l.appendChild(c);
+    });
+    all.classList.toggle("hidden", !list.length);
+    go.classList.toggle("hidden", !list.length);
+    all.textContent = n ? "Untick all" : "Tick all";
+    all.disabled = busy;
+    go.disabled = busy || !n;
+    go.textContent = sure && n ? "They're gone for good. Take " + n + " apart?" : "Take " + n + " apart";
+  }
+
+  function tickAll() {
+    const any = (data.timed || []).some(ticked);
+    (data.timed || []).forEach(x => { if (any) { take.delete(x.slot); if (!x.worked) skip.add(x.slot); } else skip.delete(x.slot); });
+    sure = false;
+    renderTimed();
+  }
+
+  function takeApart() {
+    if (!sure) { sure = true; renderTimed(); return; }
+    sure = false;
+    post({ action: "takeapart", slots: data.timed.filter(ticked).map(x => x.slot) });
+  }
+
   function render() {
     $("points").textContent = fmt(data.points) + " medals";
     if (blueprint && !(bp() || {}).count) blueprint = 0;
@@ -230,11 +279,24 @@
     renderSummary();
     renderCombine();
     renderDecoders();
+    renderTimed();
+  }
+
+  function showApart(a) {
+    $("resulttitle").classList.remove("bad");
+    $("resulttitle").textContent = "Taken apart: " + a.count;
+    const art = $("resultart");
+    art.innerHTML = "";
+    art.classList.add("many");
+    a.got.slice(0, 8).forEach(x => art.appendChild(img(x.id)));
+    $("resulttext").textContent = a.got.length ? "You got " + a.got.map(x => x.name + (x.count > 1 ? " x" + x.count : "")).join(", ") + "." : "Nothing came out of it.";
+    $("result").classList.remove("hidden");
   }
 
   function showResult(r, combine) {
     const title = $("resulttitle"), art = $("resultart"), text = $("resulttext");
     art.innerHTML = "";
+    art.classList.remove("many");
     title.classList.toggle("bad", !r.success);
     if (combine) {
       title.textContent = "Combined";
@@ -260,6 +322,7 @@
       const j = await res.json().catch(() => ({}));
       if (!res.ok || j.error) { toast(j.error || "Something went wrong.", true); return; }
       data = j;
+      if (j.apart) showApart(j.apart);
       if (j.result) showResult(j.result, body.action === "combine");
     } catch (e) {
       toast("The server didn't answer.", true);
@@ -288,10 +351,12 @@
   });
   function showTab(tab) {
     document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
-    ["craft", "combine", "decoders"].forEach(v => $(v + "view").classList.toggle("hidden", v !== tab));
+    ["craft", "combine", "decoders", "timed"].forEach(v => $(v + "view").classList.toggle("hidden", v !== tab));
   }
   if (location.hash === "#decoders") showTab("decoders");
   $("haulok").addEventListener("click", haulButton);
+  $("timedall").addEventListener("click", tickAll);
+  $("timedgo").addEventListener("click", takeApart);
   $("lucky").addEventListener("change", () => renderSummary());
   $("recycle").addEventListener("change", () => renderSummary());
   $("craft").addEventListener("click", () => post({ action: "craft", blueprint, durable, lucky: $("lucky").checked, recycle: $("recycle").checked }));

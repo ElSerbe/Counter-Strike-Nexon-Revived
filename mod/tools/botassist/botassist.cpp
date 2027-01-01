@@ -7962,6 +7962,7 @@ static DWORD VcDelta(HMODULE m);
 #include "kill_panel.inl"     // ...and their names in a kill's panel
 #include "hud_custom.inl"     // a HUD of the player's own
 #include "mission_panel.inl"  // the orders and missions in the middle of a match, with F7
+#include "texture_filter.inl" // textures sharp in the distance
 #include "music_kit.inl"      // songs of the player's own for the moments of a round
 #include "bot_mind.inl" // what the bots of modes 0-7 do when nobody is in their sights
 #include "custom_guns_guest.inl" // and their names and sounds in somebody else's match
