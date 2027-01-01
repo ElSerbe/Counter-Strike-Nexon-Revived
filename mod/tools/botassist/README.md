@@ -657,7 +657,7 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   a half and one of 20000 in some three, whoever's the weapon. The grades of difficulty only multiply the health (x1, 4, 7, 10, 20, 30) and the
   newer maps begin with more: of 695 weapons, 27% could kill the last grade's ordinary zombie in 5 seconds; now 94%. A boss (100000 health
   or more and not `WB_CROWD` of them at once: a last grade's ordinary zombies can pass that too) takes what lets the people and AI players
-  alive kill it in 70 s x (health / 3,000,000)^0.35 of hitting it 40% of the time, and `WeaponBalanceBosses` (0.75) of that.
+  alive kill it in 100 s x (health / 3,000,000)^0.3 of hitting it 40% of the time, and `WeaponBalanceBosses` (0.75) of that.
   (Before 2027-01-01 each group's target was the top of its own weapons, and the special weapons, the melee ones, some 60 variants and
   Nexon's last weapons weren't in the table: with the balance on a Soul Reaper still did 16000 a second and a pistol more than a rifle.)
 - What a weapon does in a second of a fight: the damage before the balance over the 5 second stretches in which it hits something, so

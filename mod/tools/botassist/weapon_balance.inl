@@ -34,7 +34,7 @@ static const float WB_BOSS_HP = 100000.0f;
 static const float WB_EVEN = 0.8f, WB_HP_REF = 10000.0f, WB_HP_MAX = 3.0f, WB_HP_MIN = 0.35f;
 // against monsters: what an ordinary weapon does a second there once evened out; how much of the health past that is made up for; how long
 // a boss of 3,000,000 lasts and how that grows with its health; and the part of the time people spend hitting it (the recordings': 20-90%)
-static const float WB_MONSTER_BASE = 1224.0f, WB_LIFT = 0.65f, WB_BOSS_SECONDS = 70.0f, WB_BOSS_GROWS = 0.35f, WB_BOSS_BUSY = 0.4f;
+static const float WB_MONSTER_BASE = 1224.0f, WB_LIFT = 0.65f, WB_BOSS_SECONDS = 100.0f, WB_BOSS_GROWS = 0.3f, WB_BOSS_BUSY = 0.4f;
 static int g_wbPeople = 1; // people and AI players alive in a scenario
 static std::vector<float> g_wbCommon; // healths past WB_BOSS_HP that ordinary zombies have in this map's grade: WB_CROWD alive at once with it
 static const int WB_CROWD = 4;
