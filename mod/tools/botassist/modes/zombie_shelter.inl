@@ -224,6 +224,8 @@ struct ShBot
     std::map<int, float> saidAt;
     // a barricade it breaks: its health when it last went down, and when (no progress for a while: given up)
     float breakHp = -1, breakProgressAt = 0;
+    void* sentBreak = nullptr; // the barricade a player sent it to, until when (zombie_shelter_break.inl)
+    float sentUntil = 0;
     // why it found nothing to gather (logged now and then)
     float whyAt = -100;
     // a gun with ammo in its primary or pistol slot (each think)
@@ -255,7 +257,11 @@ struct ShBot
     void* shotBuilding = nullptr; // Team Match: the other team's building it shot last (logged once each)
     // the way to a target checked for the nests before it sets out (ShRouteSafe): by target, until when the answer holds
     std::map<void*, float> routeChecked;
-    float c4Since = 0;
+    float c4Since = 0, c4Ask = 0;
+    void *doorButton = nullptr, *doorOf = nullptr; // zombie_shelter_doors.inl
+    float doorUntil = 0, doorCheck = 0;
+    V3 c4AwayTo{};         // away from a C4 (ShC4Away)
+    float c4AwayUntil = 0;
     // its personality's choices (personality.inl), for the log: below its line to fall back; a raid it's ready for, since
     // when it waits for a teammate, and how it set out
     bool fellBack = false;
@@ -2236,6 +2242,7 @@ static V3 ShRoamPoint(unsigned char* rules, void* bot, V3 home)
 // what a bot breaks when it stands stuck against it: the map's barricades (zbsbreak, IsObjective) and, on the Team Match
 // maps, the breakable containers (func_breakable that takes damage: *183 and *186 of zsh_deadcity_pvp were among the
 // things bots stood stuck against most, and no bot ever broke one, issue #76). Each kind is logged once a map.
+static bool ShSentToBreak(void* bot, ShBot& b, float now, void*& object); // zombie_shelter_break.inl
 static bool ShBreakable(void* e)
 {
     if (!e)
@@ -3180,6 +3187,9 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
             object = bar;
         }
     }
+    // the barricade a player sent it to break: that before its job (not before its life)
+    if (task != SH_HEAL && ShSentToBreak(bot, b, now, object))
+        task = SH_BREAK;
     // a barricade its body ran into while it walked anywhere (a raid, home, to buy): it stood stuck against it, the
     // barricades being broken only while it gathered (issue #76). Broken first (a C4 with Wrecking Team), then on its way.
     // (kept while it keeps going down: 25 s without progress and it's given up, as above)
@@ -3756,7 +3766,7 @@ static void ShelterBotThink(void* bot, BotState& st)
         }
         // the axe for hitting, a gun for fighting; when its gun slots give nothing (none, or out of ammo: the game puts the
         // axe back) it stops trying for half a minute and fights only what comes close
-        bool hitting = (b.task == SH_GATHER || b.task == SH_REPAIR || b.task == SH_DEMOLISH || (b.task == SH_BREAK && !ShGunBeatsAxeRaw(bot))) && b.object &&
+        bool hitting = (b.task == SH_GATHER || b.task == SH_REPAIR || b.task == SH_DEMOLISH || (b.task == SH_BREAK && !ShC4Wall(b.object) && !ShGunBeatsAxeRaw(bot))) && b.object &&
                        Len(ShClosest(me, b.object) - me) < 300.0f && !st.target;
         bool melee = ShMeleeHeld(bot);
         // its gun: the primary, else the pistol, with ammo; none: axe only (ShelterTarget, the axe fights) until it has one
@@ -3841,6 +3851,8 @@ static void ShelterBotThink(void* bot, BotState& st)
     }
 }
 
+#include "zombie_shelter_doors.inl"
+
 // Drive's hooks. ShelterGoal: where the bot goes when no player ordered it around (true: handled, wantMove set)
 static bool ShelterGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove)
 {
@@ -3857,9 +3869,24 @@ static bool ShelterGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive
     goal = b.goal;
     arrive = b.arrive;
     float now = Now();
+    // planting its C4: still till it's done, three seconds (the game pins it to the ground for them. Standing on its way without getting any
+    // further looked like being stuck: it jumped every second, and each jump cancelled the C4)
+    if (b.c4Planting && ShC4InHand(bot))
+    {
+        goal = pos;
+        arrive = 64.0f;
+        wantMove = false;
+        st.path.clear();
+        return true;
+    }
     // the paths go around the zombie nests; its team's gates open in front of it (zombie_shelter_combat.inl)
     g_navRouteCost = ShNestRouteCost(TeamOf(bot));
     ShOpenGates(bot, b, pos, now);
+    if (ShC4Away(b, pos, goal, arrive, now))
+    {
+        wantMove = true;
+        return true;
+    }
     // out of a nest turret's reach, away from a miniboss or the boss
     if (ShKeepAway(bot, b, pos, goal, arrive))
     {
@@ -3883,6 +3910,11 @@ static bool ShelterGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive
     {
         goal = Origin(b.fight);
         arrive = 40.0f;
+    }
+    else if (ShDoorFirst(bot, st, b, pos, now, goal, arrive))
+    {
+        wantMove = true;
+        return true;
     }
     wantMove = Len2D(goal - pos) >= arrive || fabsf(goal.z - pos.z) >= 64.0f;
     return true;
@@ -4054,14 +4086,16 @@ static bool ShelterLook(void* bot, BotState& st, V3 eye, float& yaw, float& pitc
 // quick hit (attack); barricades the heavy one (attack2), which does far more to them
 static int ShelterSwing(void* bot, BotState& st, float yaw, float pitch)
 {
-    if (st.target || !ShRules())
+    if (!ShRules())
         return 0;
     auto it = g_shBots.find(bot);
     if (it == g_shBots.end())
         return 0;
     ShBot& b = it->second;
     if (int c4 = ShC4Button(bot, b))
-        return c4;
+        return c4; // (also with a zombie in sight: letting go of the trigger starts it all over)
+    if (st.target)
+        return 0;
     if ((b.task != SH_GATHER && b.task != SH_REPAIR && b.task != SH_BREAK && b.task != SH_DEMOLISH) || !b.object ||
         !ShMeleeHeld(bot))
         return 0;
@@ -4169,6 +4203,7 @@ enum ShMenuPage
     SHM_PICK,   // Build next: the categories (zombie_shelter_goals.inl)
     SHM_PICK_ROWS, // Build next: a category's buildings
     SHM_PRINTS_ROWS, // the blueprints: a category's buildings
+    SHM_BREAK, // the barricade the player aims at: send a bot to it (zombie_shelter_break.inl)
 };
 struct ShMenu
 {
@@ -4178,6 +4213,7 @@ struct ShMenu
     int cat = 0, sub = 0;
     int planSub = 0, entry = 0;
     int pickCat = 0, printCat = 0;
+    void* barricade = nullptr;
 };
 static std::map<void*, ShMenu> g_shMenus; // by player
 
@@ -4254,6 +4290,7 @@ static bool ShIsTeamBot(void* player, void* bot)
     return false;
 }
 
+#include "zombie_shelter_break.inl"
 static void ShShowPage(void* player)
 {
     ShMenu& m = g_shMenus[player];
@@ -4275,6 +4312,19 @@ static void ShShowPage(void* player)
         add("Shelter orders for the bots\n\n1. Gather resources\n2. Defend the shelter\n3. Repair buildings\n4. Build\n5. Follow me\n"
             "6. Free: each does its job\n7. Bots' skills\n8. Blueprints: what to build where\n9. Build next: any building\n\n0. Close");
         keys |= 0x1ff;
+    }
+    else if (m.page == SHM_BREAK)
+    {
+        bool c4 = false;
+        std::vector<void*> who = ShWhoBreaks(player, m.barricade, c4);
+        const bool wall = ShC4Wall(m.barricade);
+        add(wall ? "The wall you aim at: only a C4 breaks it\n\n1. Break it" : "The barricade you aim at\n\n1. Break it");
+        if (c4)
+            add(" (%s goes)", ShBotName(who[0]).c_str());
+        else
+            add(who.empty() ? wall ? " (no bot has a C4 ready: Wrecking Team)" : " (no bot alive)" : "");
+        add("\n2. The other orders\n\n0. Close");
+        keys |= 3;
     }
     else if (m.page == SHM_BOTS)
     {
@@ -4570,6 +4620,12 @@ static void ShMenuKey(void* player, int key)
         else if (key == 9)
             ShOpenMenu(player, SHM_PICK);
         break;
+    case SHM_BREAK:
+        if (key == 1)
+            ShSendToBreak(player, m.barricade);
+        else if (key == 2)
+            ShOpenMenu(player, SHM_ORDERS);
+        break;
     case SHM_PICK:
         if (key >= 1 && key <= 8)
         {
@@ -4804,7 +4860,9 @@ static bool ShelterPlayerCommand(void* player, const std::string& c)
     }
     if (c == "radio3")
     {
-        ShOpenMenu(player, SHM_ORDERS);
+        void* barricade = ShAimedBarricade(player);
+        g_shMenus[player].barricade = barricade;
+        ShOpenMenu(player, barricade ? SHM_BREAK : SHM_ORDERS);
         return true;
     }
     auto menu = g_shMenus.find(player);
@@ -4845,6 +4903,8 @@ static bool ShelterPlayerCommand(void* player, const std::string& c)
             ShPlansSave();
             ShPrint(player, t == "autoskills on" ? "Bots: auto level-up on" : "Bots: auto level-up off (only your picks)");
         }
+        else if (t == "c4" || t == "break")
+            ShSendToBreak(player, ShAimedBarricade(player));
         else if (t == "gather" || t == "collect")
             ShGiveOrder(player, SHO_GATHER);
         else if (t == "defend" || t == "base" || t == "home")

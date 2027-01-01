@@ -13,6 +13,7 @@
 //                who attack nobody
 //   csnz_places  "?hide": up to 24 corners out of the way, far from both sides' spawns
 //   csnz_places  "?near x y z from to": up to 16 places to stand at, apart from each other, that far from that point walking
+//   csnz_places  "?way": the way from the Terrorists' start to the Counter-Terrorists', for something with wheels (other_way.inl)
 //   csnz_aim     how a gun is fired in this mode, words with spaces between: "head 0.6" (at the head, that part of the times),
 //                "lead 2200 0.35" (what it fires goes at that speed and falls with that part of the gravity: ahead of who runs, and
 //                higher the farther) (other_aim.inl)
@@ -118,7 +119,7 @@ static std::string OmPlaces(bool hide)
     struct Place
     {
         V3 at;
-        float score;
+        float score, even; // (0: as far from one side as from the other; 1: at the door of one)
     };
     std::vector<Place> all;
     size_t n = min(g_nav.areas.size(), g_navBaseAreas ? g_navBaseAreas : g_nav.areas.size());
@@ -145,14 +146,14 @@ static std::string OmPlaces(bool hide)
         if (hide)
         {
             float gone = min(min(t[i], ct[i]) / 1500.0f, 1.0f); // (not the first thing whoever looks for them sees)
-            all.push_back({ V3{ a.center.x, a.center.y, AreaZ(a, a.center.x, a.center.y) + 36.0f }, gone - room * 1.5f + Rnd() * 0.5f });
+            all.push_back({ V3{ a.center.x, a.center.y, AreaZ(a, a.center.x, a.center.y) + 36.0f }, gone - room * 1.5f + Rnd() * 0.5f, 0.0f });
             continue;
         }
         if (room < 0.3f)
             continue;
         float sum = max(t[i] + ct[i], 1.0f), even = fabsf(t[i] - ct[i]) / sum;
         float door = max(0.0f, 1.0f - min(t[i], ct[i]) / 700.0f); // (next to where somebody comes in)
-        all.push_back({ V3{ a.center.x, a.center.y, AreaZ(a, a.center.x, a.center.y) + 36.0f }, min(room, 0.9f) - even * 2.5f - sum / most * 0.5f - door * 1.5f });
+        all.push_back({ V3{ a.center.x, a.center.y, AreaZ(a, a.center.x, a.center.y) + 36.0f }, min(room, 0.9f) - even * 2.5f - sum / most * 0.5f - door * 1.5f, even });
     }
     std::sort(all.begin(), all.end(), [](const Place& a, const Place& b) { return a.score > b.score; });
     std::vector<V3> chosen;
@@ -163,7 +164,8 @@ static std::string OmPlaces(bool hide)
             bool near_ = false;
             for (V3 c : chosen)
                 near_ = near_ || Len(c - p.at) < apart;
-            if (!near_ && chosen.size() < want && (chosen.empty() || p.score > all[0].score - 1.2f))
+            // (one side's own ground only when there's hardly anything else)
+            if (!near_ && chosen.size() < want && (chosen.empty() || p.score > all[0].score - 1.2f) && (p.even < 0.35f || chosen.size() < 3))
                 chosen.push_back(p.at);
         }
     std::string out;
@@ -225,6 +227,8 @@ static std::string OmPlacesNear(const char* ask)
     Log("Other modes: %d places from %.0f to %.0f units of (%.0f %.0f %.0f)", (int)chosen.size(), from, to, p.x, p.y, p.z);
     return out.empty() ? "none" : out;
 }
+
+#include "other_way.inl" // "?way": from one side's start to the other's, for something with wheels
 
 // Whether a bot sees somebody (CCSBot::IsVisible, thiscall, the player, whether only ahead, 0, which parts): the game's AI asks it
 // of everybody of the other side, and whoever it doesn't see it doesn't attack
@@ -374,6 +378,8 @@ static void OmReadGoals()
         SetCvar("csnz_places", OmPlaces(places[1] != 0).c_str());
     else if (places && !strncmp(places, "?near ", 6))
         SetCvar("csnz_places", OmPlacesNear(std::string(places + 6).c_str()).c_str());
+    else if (places && !strcmp(places, "?way"))
+        SetCvar("csnz_places", OmWay().c_str());
 
     static std::string last;
     const char* v = g_CVarGetString("csnz_goals");

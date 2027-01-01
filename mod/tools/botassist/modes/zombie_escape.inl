@@ -145,10 +145,12 @@ struct ZeBot
     // their prey every move, a sight line for each player in range each time (up to 200 ms a second with a full room,
     // frame drops on slower PCs; reports 2026-11-27)
     float sightAt = -100, preyAt = -100;
+    float closeAt = -100, closeFor = 0; // ZeZombieClose's last answer, and the range it was for
+    bool close = false;
     bool sight = false;
     void* prey = nullptr;
 };
-static const float ZE_SIGHT_KEEP = 0.25f, ZE_BUTTONS_BACK = 5.0f, ZE_BEHIND_THICK = 4.0f, ZE_HARD_JUMP = 300.0f;
+static const float ZE_SIGHT_KEEP = 0.25f, ZE_BUTTONS_BACK = 5.0f, ZE_BEHIND_THICK = 4.0f, ZE_HARD_JUMP = 300.0f, ZE_RIDE_COVER = 1600.0f;
 static std::map<void*, ZeBot> g_zeBots;
 static std::map<void*, int> g_zeZone; // every player's highest route box in this life
 static struct
@@ -880,6 +882,27 @@ static bool ZeHoldsLadder(V3 lo, V3 hi)
                     return true;
     return false;
 }
+// the map's things to break, looked for once a second: going through every entity of the map for each bot in each frame was a tenth of the mode's time
+static const std::vector<void*>& ZeBreakables()
+{
+    static std::vector<void*> list;
+    static float at = -100;
+    static int level = -1;
+    float now = Now();
+    if (level != g_nav.level || now < at || now - at > 1.0f)
+    {
+        level = g_nav.level;
+        at = now;
+        list.clear();
+        ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+            const char* cls = ClassName(e);
+            if (!strcmp(cls, "ze_breakable") || !strcmp(cls, "func_breakable"))
+                list.push_back(e);
+        });
+    }
+    return list;
+}
+
 static void* ZeBarrierAhead(void* bot, V3 me, V3 toward)
 {
     V3 dir = toward - me;
@@ -892,18 +915,17 @@ static void* ZeBarrierAhead(void* bot, V3 me, V3 toward)
     float feet = me.z - ((F<int>(Vars(bot), EV_FLAGS) & 0x4000 /* FL_DUCKING */) ? 18.0f : 36.0f);
     void* found = nullptr;
     float best = 1e9f;
-    ForEntitiesNear(me, ZE_BREAK_AHEAD + 400.0f, [&](void* e) {
-        const char* cls = ClassName(e);
-        if (strcmp(cls, "ze_breakable") && strcmp(cls, "func_breakable"))
-            return;
+    for (void* e : ZeBreakables())
+    {
         unsigned char* v = Vars(e);
         if (F<float>(v, EV_HEALTH) <= 0 || F<float>(v, EV_TAKEDAMAGE) == 0.0f || !F<int>(v, EV_SOLID))
-            return;
+            continue; // (one gone since the list was made has none of the three)
         V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
-        if (hi.z <= feet + 18.0f || lo.z >= feet + 72.0f)
-            return; // under the feet (walked over) or above the head
-        if (ZeHoldsLadder(lo, hi))
-            return;
+        if (hi.z <= feet + 18.0f || lo.z >= feet + 72.0f || ZeBoxDist(me, lo, hi) > reach + 48.0f)
+            continue; // under the feet (walked over), above the head or further than it looks
+        const char* cls = ClassName(e);
+        if ((strcmp(cls, "ze_breakable") && strcmp(cls, "func_breakable")) || ZeHoldsLadder(lo, hi))
+            continue;
         for (float s = 0; s <= reach; s += 8.0f)
         {
             V3 p = me + dir * s;
@@ -917,7 +939,7 @@ static void* ZeBarrierAhead(void* bot, V3 me, V3 toward)
                 break;
             }
         }
-    });
+    }
     return found;
 }
 
@@ -1184,13 +1206,27 @@ static bool ZeFleeYaw(void* bot, V3 me, V3 eye, float wayYaw, float& out)
 // a zombie within `range` (seen, or close enough to be heard): the barrier can wait
 static bool ZeZombieClose(void* bot, V3 eye, float range)
 {
-    bool close = false;
-    ForEntitiesNear(eye, range, [&](void* e) {
-        if (close || e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || !ZeIsZombie(e))
-            return;
-        close = Len(Origin(e) - eye) < 250.0f || CanSee(bot, eye, e);
-    });
-    return close;
+    // (asked every frame by every human on the move: with 32 it was the most expensive thing of the mode together with the paths, #403, #405.
+    // The answer lasts as long as what it sees)
+    ZeBot& z = g_zeBots[bot];
+    float now = Now();
+    if (z.closeFor == range && now >= z.closeAt && now - z.closeAt < ZE_SIGHT_KEEP)
+        return z.close;
+    z.closeAt = now;
+    z.closeFor = range;
+    z.close = false;
+    for (const ZfPlayer& pl : ZfPlayers())
+    {
+        if (pl.e == bot || !pl.zombie)
+            continue;
+        float d = Len(pl.at - eye);
+        if (d < 250.0f || (d < range && CanSee(bot, eye, pl.e)))
+        {
+            z.close = true;
+            break;
+        }
+    }
+    return z.close;
 }
 
 // a nearby visible zombie (for a human): the stock AI has it, botassist leaves the aim alone
@@ -1203,11 +1239,9 @@ static bool ZeZombieInSight(void* bot, V3 eye)
     // nearest first: the closest are the likeliest to be in sight
     static std::vector<std::pair<float, void*>> cands;
     cands.clear();
-    ForEntitiesNear(eye, ZE_ZOMBIE_SEEN, [&](void* e) {
-        if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || !ZeIsZombie(e))
-            return;
-        cands.push_back({ Len(Origin(e) - eye), e });
-    });
+    for (const ZfPlayer& pl : ZfPlayers())
+        if (pl.e != bot && pl.zombie && Len(pl.at - eye) < ZE_ZOMBIE_SEEN)
+            cands.push_back({ Len(pl.at - eye), pl.e });
     std::sort(cands.begin(), cands.end(), [](const std::pair<float, void*>& a, const std::pair<float, void*>& b) { return a.first < b.first; });
     bool seen = false;
     for (auto& n : cands)
@@ -1405,11 +1439,9 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         {
             static std::vector<std::pair<float, void*>> cands;
             cands.clear();
-            ForEntitiesNear(me, ZE_ZOMBIE_SEEN, [&](void* e) {
-                if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || ZeIsZombie(e))
-                    return;
-                cands.push_back({ Len(Origin(e) - me), e });
-            });
+            for (const ZfPlayer& pl : ZfPlayers())
+                if (pl.e != bot && !pl.zombie && Len(pl.at - me) < ZE_ZOMBIE_SEEN)
+                    cands.push_back({ Len(pl.at - me), pl.e });
             std::sort(cands.begin(), cands.end(), [](const std::pair<float, void*>& a, const std::pair<float, void*>& b) { return a.first < b.first; });
             prey = nullptr;
             for (auto& n : cands)
@@ -1732,6 +1764,31 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         z.task = 6;
         fwd = side = 0;
         st.lastProgress = now;
+        // meanwhile they cover: with nothing in sight yet, towards the zombie that's nearest, each a little to one side. (Blood Castle's lift, where
+        // most of them die: 8 of 100 looked the way the zombies came from, and began to shoot with them already there)
+        // (one already in plain sight but behind its back isn't noticed by the game's AI either: it turns to that one as well)
+        if (!zombie)
+        {
+            const bool sees = ZeZombieInSight(bot, eye);
+            float nearest = ZE_RIDE_COVER;
+            V3 from{};
+            for (const ZfPlayer& pl : ZfPlayers())
+                if (pl.zombie && pl.e != bot && Len(pl.at - me) < nearest)
+                    nearest = Len(pl.at - me), from = pl.at;
+            if (nearest < ZE_RIDE_COVER && (!sees || fabsf(AngleDiff(YawOf(from - me), viewYaw)) > 40.0f))
+            {
+                float look = YawOf(from - me) + (sees ? 0.0f : (float)(st.slot * 37 % 50 - 25));
+                z.yaw = z.yawSet ? Approach(z.yaw, look, 5.0f) : viewYaw;
+                z.yawSet = true;
+                viewYaw = z.yaw;
+                viewPitch = 0;
+                setView = true;
+            }
+            else
+                z.yawSet = false;
+        }
+        else
+            z.yawSet = false;
         return true;
     }
     float wayYaw = YawOf(wp - me);

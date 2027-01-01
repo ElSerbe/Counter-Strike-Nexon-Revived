@@ -32,6 +32,10 @@ struct ZfBot
     void* aware = nullptr;   // ZombieAwareAim's zombie
     float awareSince = 0, awareLast = -100, awareErr = 0;
     int awareTurns = 0;
+    void* near1 = nullptr;   // ZombieNearAim's zombie
+    float nearSince = 0, nearLast = -100, nearErrAt = 0, nearErrYaw = 0, nearErrPitch = 0, nearReload = -100, nearPistol = -100, pistolSince = -100, gunAt = -100;
+    bool pistol = false;
+    int nearTick = 0;
     float lastStockAttack = -100, stareSince = 0;
     int stareShots = 0;
 };
@@ -617,14 +621,151 @@ static void ZombieStareFire(void* bot, const float* aim, unsigned short& buttons
     }
 }
 
+// The play data of people against zombies (2026-12-28..30, 10 matches; otro/tools/playdata/zbeh.py): with one within 300 u they look
+// at it 78 % of the time and shoot 55 %; the bots 67 % and 33 %, and even looking straight at it 4 times out of 10 without
+// shooting: the game's AI was busy with another one, or took its time. A zombie within NEAR_RANGE in sight is the bot's
+// now: it turns to it, shoots (tapping what isn't automatic), and with the magazine empty and the zombie on top of it it draws the
+// pistol instead of reloading; the main gun again once there's room. Its reaction and its aim are its skill's.
+static const float NEAR_RANGE = 380.0f, NEAR_LEAVE = 460.0f, NEAR_FRONT = 60.0f, NEAR_PISTOL = 260.0f;
+// (the game's AI went back to the big gun's reload within the second, and the pistol came out again 4 s later: neither was ready, for
+// half a minute at a time. Once out it stays, NEAR_KEEP seconds at most, and the big gun waits for room)
+static const float NEAR_KEEP = 9.0f, NEAR_ROOM = 2.5f;
+
+static bool ZombieNearAim(void* bot, BotState& st, float* aim, unsigned short& buttons)
+{
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p, 0x2170) || p[0x2166])
+        return false;
+    ZfBot& z = g_zf[bot];
+    float now = Now();
+    unsigned char *w = ItemHandle(p + PLAYER_ACTIVE_ITEM), *w1 = ItemHandle(p + PLAYER_ITEMS + 16), *w2 = ItemHandle(p + PLAYER_ITEMS + 32);
+    if (!w)
+        return false;
+    V3 me = Origin(bot), eye = Eye(bot);
+    if (w != w1 && w != w2)
+    {
+        // a grenade in its hand and one of them on top of it: the gun, unless its arm is already going (seen in the hidden game: three of sixteen
+        // stood with the grenade out at 100 to 190 u)
+        unsigned char* knife = ItemHandle(p + PLAYER_ITEMS + 48);
+        if (w == knife || (!w1 && !w2) || !Readable(w + 0x60, 4) || *(float*)(w + 0x5c) > 0 || *(float*)(w + 0x60) > 0 ||
+            (now - z.gunAt < 1.0f && now >= z.gunAt))
+            return false;
+        for (const ZfPlayer& pl : ZfPlayers())
+            if (pl.e != bot && pl.zombie && Len(pl.at - me) < NEAR_PISTOL && ZfSees(bot, eye, pl.e))
+            {
+                z.gunAt = z.nearLast = now;
+                FakeCommand(bot, w1 ? "slot1" : "slot2");
+                break;
+            }
+        return false;
+    }
+    if (!Readable(w + 0x160, 4))
+        return false;
+    void* target = nullptr;
+    float nearest = NEAR_LEAVE;
+    for (const ZfPlayer& pl : ZfPlayers())
+    {
+        float d = Len(pl.at - me);
+        if (pl.e == bot || !pl.zombie || d > (pl.e == z.near1 ? NEAR_LEAVE : NEAR_RANGE))
+            continue;
+        if (pl.e == z.near1)
+            d -= 80.0f; // (not from one to the other and back)
+        if (d >= nearest || ZombieCloaked(pl.e, (unsigned char*)PrivateOf(pl.e)) || !ZfSees(bot, eye, pl.e))
+            continue;
+        if (!g_roomOpts.watchBack && fabsf(AngleDiff(YawOf(Center(pl.e) - eye), aim[1])) > NEAR_FRONT)
+            continue;
+        nearest = d;
+        target = pl.e;
+    }
+    if (now < z.nearLast || now < z.nearPistol)
+        z.nearLast = z.nearPistol = -100; // a new map
+    if (!target)
+    {
+        if (z.pistol && now - z.nearLast > NEAR_ROOM)
+        {
+            z.pistol = false;
+            FakeCommand(bot, "slot1");
+        }
+        z.near1 = nullptr;
+        return false;
+    }
+    nearest = Len(Origin(target) - me);
+    MatchBot* rb = RoomBotOf(bot, st);
+    Skill skill = CurrentSkill(rb ? rb->skill : -1);
+    V3 to = Center(target) - eye;
+    float yaw = YawOf(to), pitch = PitchOf(to);
+    if (target != z.near1)
+    {
+        bool fresh = now - z.nearLast > 0.6f;
+        z.near1 = target;
+        // (one it had in front of it already, or the next of a group: hardly any time)
+        z.nearSince = now - (!fresh || fabsf(AngleDiff(yaw, aim[1])) < 25.0f ? skill.reaction * 0.7f : 0.0f);
+    }
+    z.nearLast = now;
+    if (now - z.nearSince < skill.reaction)
+        return false;
+    if (now >= z.nearErrAt || z.nearErrAt > now + 1.0f)
+    {
+        z.nearErrAt = now + 0.3f + Rnd() * 0.3f;
+        z.nearErrYaw = (Rnd() * 2.0f - 1.0f) * skill.error;
+        z.nearErrPitch = (Rnd() * 2.0f - 1.0f) * skill.error * 0.6f;
+    }
+    float dy = AngleDiff(yaw + z.nearErrYaw, aim[1]), dp = pitch + z.nearErrPitch - aim[0];
+    auto turn = [](float d) { // fast when far off, settling at the end
+        float most = (std::min)(AWARE_TURN, 1.5f + fabsf(d) * 0.35f);
+        return d > most ? most : d < -most ? -most : d;
+    };
+    aim[1] = AngleDiff(aim[1] + turn(dy), 0.0f);
+    aim[0] += turn(dp);
+    int clip = *(int*)(w + 0x160);
+    if (clip == 0)
+    {
+        int type = w2 && Readable(w2 + 0x160, 4) ? *(int*)(w2 + 0x158) : 0;
+        bool second = w == w1 && w2 && w2 != w1 && (*(int*)(w2 + 0x160) > 0 || (type > 0 && type < 0x102 && *(int*)(p + PLAYER_AMMO + 4 * type) > 0));
+        buttons &= ~IN_ATTACK;
+        const bool mainReady = w == w2 && w1 && w1 != w2 && Readable(w1 + 0x160, 4) && *(int*)(w1 + 0x160) > 0;
+        const bool keeps = z.pistol && now - z.pistolSince < NEAR_KEEP && now >= z.pistolSince;
+        if (mainReady && now - z.nearPistol > 0.8f)
+        {
+            z.nearPistol = now;
+            z.pistol = false;
+            FakeCommand(bot, "slot1"); // the big gun has rounds, this one hasn't
+        }
+        else if (second && nearest < NEAR_PISTOL && now - z.nearPistol > (keeps ? 0.5f : 4.0f))
+        {
+            z.nearPistol = now;
+            if (!keeps)
+                z.pistolSince = now;
+            z.pistol = true;
+            FakeCommand(bot, "slot2");
+        }
+        else if (!second || now - z.nearPistol > 0.8f)
+            buttons |= IN_RELOAD;
+        return true;
+    }
+    // (a magazine of shells or a long reload with the zombie there: shooting goes first)
+    float cone = nearest < 130.0f ? 20.0f : 9.0f;
+    if (fabsf(dy) < cone && fabsf(dp) < cone + 4.0f)
+    {
+        buttons &= ~IN_RELOAD;
+        if (HoldsTrigger(bot, st, now) || ++z.nearTick % 3 != 0)
+            buttons |= IN_ATTACK;
+        else
+            buttons &= ~IN_ATTACK;
+    }
+    return true;
+}
+
 // true: aim was set and the bot shoots (the caller writes it where the bot looks)
-static bool ZombieCloakAim(void* bot, float* aim, unsigned short& buttons)
+static bool ZombieCloakAim(void* bot, BotState& st, float* aim, unsigned short& buttons)
 {
     if (ZombieCloakAimOnly(bot, aim, buttons))
         return true;
     int m = GameMode();
     if (!ZombieFleeMode() && !(cfg.zombieFlee && (m == MODE_ZCON || ZWarMode(m) || m == 46 || m == 47)))
         return false;
+    if (ZombieNearAim(bot, st, aim, buttons))
+        return true;
     ZombieStareFire(bot, aim, buttons);
     if (!g_roomOpts.watchBack)
         return false; // the room's option: human bots don't turn to zombies they see

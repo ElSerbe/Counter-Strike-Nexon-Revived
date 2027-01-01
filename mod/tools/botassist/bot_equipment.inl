@@ -246,6 +246,8 @@ static bool BeStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
             return false;
         if (!BeCarried(bot, false) || !BeTarget(bot, b, scenario, now, b.target))
             return false;
+        if (ZombieMode(mode) && now >= g_zf[bot].nearLast && now - g_zf[bot].nearLast < 1.5f)
+            return false; // (one of them is on top of it: no time for that)
         if (!BeArc(bot, b.target, b.yaw, b.pitch))
         {
             b.next = now + 1.5f;

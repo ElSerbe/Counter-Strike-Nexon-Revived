@@ -510,6 +510,7 @@ static bool ZfUse(void* bot, float* aim, float& fwd, float& side, unsigned short
 static bool ShelterLook(void* bot, BotState& st, V3 eye, float& yaw, float& pitch);
 static int ShelterSwing(void* bot, BotState& st, float yaw, float pitch); // 0, IN_ATTACK or IN_ATTACK2
 static void ShelterBotThink(void* bot, BotState& st);
+static void ShPlantStill(void* bot, float& fwd, float& side, unsigned short& buttons); // planting its C4
 static void ShelterWatch();
 static bool ShelterHoldFire(void* bot, BotState& st);
 static void* ShelterTarget(void* bot, V3 eye, void* best);
@@ -959,6 +960,15 @@ static V3 Portal(int ai, int d, int bi)
         float y0 = max(a.lo[1], b.lo[1]), y1 = min(a.hi[1], b.hi[1]);
         if (y1 >= y0)
             p = { d == 1 ? a.hi[0] + 8.0f : a.lo[0] - 8.0f, (y0 + y1) * 0.5f, 0 };
+    }
+    // into a narrow low way (a duct, a tunnel) or out of it: along its middle. The middle of the edge they share was one side of Blood Castle's
+    // tunnel (#405): the bots went in rubbing against the wall's corner and most of them stuck there
+    const NavArea& low = (b.attr & NAV_CROUCH) ? b : a;
+    int side = d == 0 || d == 2 ? 0 : 1;
+    if ((low.attr & NAV_CROUCH) && low.hi[side] - low.lo[side] <= 48.0f)
+    {
+        float mid = (low.lo[side] + low.hi[side]) * 0.5f;
+        (side ? p.y : p.x) = (std::max)((std::max)(a.lo[side], b.lo[side]), (std::min)((std::min)(a.hi[side], b.hi[side]), mid));
     }
     p.z = AreaZ(b, p.x, p.y);
     return p;
@@ -2242,8 +2252,12 @@ struct BotState
     std::vector<V3> cornerWay;
     float cornerBest = 0, cornerSince = 0, cornerUntil = 0, cornerDone = -9;
     float duckUntil = 0;         // crouching: a low area of the mesh
+    V3 bendAt{ 0, 0, -99999 }; // NextWaypoint: the waypoint it's within 20 u of, since when
+    float bendSince = 0;
     std::vector<int> pathFlags;  // per waypoint of path: 1 + ladder index when reached by climbing it (FindPath)
     float gapJumpAt = -100;      // NavTraverse: the last jump over a gap or onto a ledge
+    float ledgeRise = 0, ledgeZ = 0, ledgeUntil = 0, ledgeSince = 0, ledgeAirUntil = 0; // the high step in front of it (ledge_jump.inl)
+    V3 ledgePos{}, ledgeTo{};
     float rideUntil = 0;         // NavRideStep: waiting for or on a lift, train or teleport: no repath, not stuck
     bool climbing = false;       // NavTraverse: on its way up or down a ladder
     int climbLadder = -1;        // the ladder it is climbing (g_ladders) and which way, since: kept to the end of the climb
@@ -2578,10 +2592,19 @@ static bool LegsClear(void* bot, const BotState& st, V3 pos, size_t i)
 {
     if (!g_TraceHull || i + 1 >= st.path.size())
         return true;
-    float feetZ = pos.z - ((F<int>(Vars(bot), EV_FLAGS) & 0x4000 /* FL_DUCKING */) ? 18.0f : 36.0f);
+    bool ducked = (F<int>(Vars(bot), EV_FLAGS) & 0x4000 /* FL_DUCKING */) != 0;
+    float feetZ = pos.z - (ducked ? 18.0f : 36.0f);
     V3 a{ pos.x, pos.y, feetZ + 37.0f }, b = st.path[i] + V3{ 0, 0, 37 }; // the crouched hull, its bottom 19 u over the floor
     TraceResult tr;
     HullLine(a, b, 1, bot, tr);
+    // under a low ceiling there's no room for it that high, and what BodyClear looks with doesn't fit either: everything looked open to who was in a
+    // duct, and they cut its corners. There, the crouched body itself along the floor
+    if (ducked && (tr.fStartSolid || tr.fAllSolid))
+    {
+        memset(&tr, 0, sizeof(tr));
+        float p[3] = { pos.x, pos.y, pos.z + 1.0f }, q[3] = { b.x, b.y, st.path[i].z + 19.0f };
+        g_TraceHull(p, q, 1, HULL_DUCK, bot, &tr);
+    }
     return tr.fStartSolid || tr.fAllSolid || tr.flFraction >= 0.99f;
 }
 
@@ -2993,8 +3016,18 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
             LadderMouthShut(bot, st.pathFlags[st.pathIndex + 1] >= NAV_EXIT_FLAG ? g_ladderExits[(st.pathFlags[st.pathIndex + 1] - NAV_EXIT_FLAG) / 2].ladder :
                             st.pathFlags[st.pathIndex + 1] - 1, pos, st.path[st.pathIndex + 1].z))
             break;
-        if (!ladderNext() && Len2D(st.path[st.pathIndex] - pos) >= 20.0f && (!BodyClear(bot, pos, PathBody(st, st.pathIndex + 1)) || !LegsClear(bot, st, pos, st.pathIndex + 1)))
+        float left = Len2D(st.path[st.pathIndex] - pos);
+        if (!ladderNext() && left >= 20.0f && (!BodyClear(bot, pos, PathBody(st, st.pathIndex + 1)) || !LegsClear(bot, st, pos, st.pathIndex + 1)))
             break;
+        // (nearer than that it's there, but crouched round a tight corner it still goes right up to it, for half a second: Blood Castle's tunnel, where
+        // they turned 19 u before the bend and scraped along the wall's end, #405)
+        if (!ladderNext() && !curFlag && left >= 6.0f && left < 20.0f && (F<int>(Vars(bot), EV_FLAGS) & 0x4000 /* FL_DUCKING */))
+        {
+            if (Len(st.bendAt - st.path[st.pathIndex]) > 1.0f)
+                st.bendAt = st.path[st.pathIndex], st.bendSince = now;
+            if (now - st.bendSince < 0.5f && !BodyClear(bot, pos, PathBody(st, st.pathIndex + 1)))
+                break;
+        }
         // (off a ladder's top: on with the way it had for a moment. A path made again on the roof's edge starts from the floor
         // nearest in height, the catwalk over cs_assault's roof: the bot walked off the edge to it)
         if (climbed)
@@ -3041,7 +3074,21 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
         int here = AreaAt(pos), next = Len2D(at - pos) < 96.0f ? AreaAt(at) : -1;
         int after = st.pathIndex + 1 < st.path.size() && Len2D(st.path[st.pathIndex + 1] - pos) < 128.0f
                         ? AreaAt(st.path[st.pathIndex + 1]) : -1;
-        if (low(here, feetZ) || low(next, at.z) || (after >= 0 && low(after, st.path[st.pathIndex + 1].z)))
+        // (the area it's at may be the ledge over its feet it's about to jump onto: crouched, it can't get up there, Blood Castle's
+        // tunnel, #405)
+        // (and what lies on the way to a waypoint further on: a shortcut to the tunnel's other end left it standing in front of its mouth)
+        int mid = -1;
+        V3 to{ at.x - pos.x, at.y - pos.y, 0 };
+        float far_ = Len2D(to);
+        for (float d : { 20.0f, 44.0f })
+            if (mid < 0 && far_ > d + 10.0f)
+            {
+                V3 p = pos + to * (d / far_);
+                int a = AreaAt(p);
+                if (a >= 0 && low(a, AreaZ(g_nav.areas[a], p.x, p.y)))
+                    mid = a;
+            }
+        if (mid >= 0 || low(here, here >= 0 ? AreaZ(g_nav.areas[here], pos.x, pos.y) : feetZ) || low(next, at.z) || (after >= 0 && low(after, st.path[st.pathIndex + 1].z)))
             st.duckUntil = now + 0.3f;
     }
     out = st.path[st.pathIndex];
@@ -8769,6 +8816,8 @@ static void NavJump(BotState& st, unsigned short& buttons, float now, const char
         Log("bot %d jumps (%s) at (%.0f %.0f %.0f)", st.slot, why, pos.x, pos.y, pos.z);
 }
 
+#include "ledge_jump.inl" // onto a high step: on its feet, rested, straight
+
 // the mover of a deck: the entity of its class and size closest to `around` (its bounds are the model's grown by 1 on each side)
 static void* DeckEntity(const NavDeck& d, V3 around, float radius)
 {
@@ -9670,6 +9719,16 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         buttons &= ~IN_JUMP;
         return;
     }
+    // a high step between it and the waypoint: ledge_jump.inl takes it from here
+    if ((flags & FL_ONGROUND) && wp.z > feet.z + LJ_HIGH && Len2D(wp - pos) < 64.0f && Len2D(wp - pos) > 4.0f)
+    {
+        const float rise = LedgeAhead(bot, pos, feet, YawDir(YawOf(wp - pos)));
+        if (rise > LJ_HIGH)
+        {
+            LedgeNote(st, pos, feet.z, rise, wp, now);
+            return;
+        }
+    }
     if (!(flags & FL_ONGROUND) || (fabsf(fwd) < 1.0f && fabsf(side) < 1.0f) || now - st.gapJumpAt < 0.8f || now - st.jumpAt < 0.6f)
         return;
     // the way it walks: its view plus the move keys (sidemove positive is right)
@@ -9677,6 +9736,16 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
     V3 dir = YawDir(moveYaw);
     float toWp = fabsf(AngleDiff(YawOf(wp - pos), moveYaw));
     bool hurts = false;
+
+    // crouched it doesn't jump that high: where there's room it stands up first
+    auto standFirst = [&](float rise) {
+        TraceResult up;
+        if (rise <= 42.0f || ((flags & FL_DUCKING) && !Trace(pos, V3{ pos.x, pos.y, feet.z + 74.0f }, bot, 1, up)))
+            return false;
+        buttons &= ~(IN_DUCK | IN_JUMP); // (and the crouch comes in the air: pressed with the jump, it's a crouched one again)
+        st.duckUntil = 0;
+        return (flags & FL_DUCKING) != 0;
+    };
 
     // a ledge to climb with a crouch jump
     if (wp.z > feet.z + 12.0f && toWp < 60.0f)
@@ -9691,9 +9760,11 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             if (rise > 20.0f && rise <= JUMP_RISE)
             {
                 TraceResult tr;
-                if (Trace(pos + V3{ 0, 0, 28 }, pos + V3{ 0, 0, 28 } + dir * (d + 16.0f), bot, 1, tr)) // room for the head
+                V3 head{ pos.x, pos.y, feet.z + 64.0f };
+                if (Trace(head, head + dir * (d + 16.0f), bot, 1, tr)) // room for the head
                 {
-                    NavJump(st, buttons, now, "onto a ledge", pos);
+                    if (!standFirst(rise))
+                        NavJump(st, buttons, now, "onto a ledge", pos);
                     return;
                 }
             }
@@ -9723,7 +9794,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
 
     // the mesh marks the next area as one to jump into
     int next = AreaAt(wp);
-    if (next >= 0 && next != here && (g_nav.areas[next].attr & NAV_JUMP) && horiz < 56.0f && wp.z > feet.z + 10.0f && toWp < 60.0f)
+    if (next >= 0 && next != here && (g_nav.areas[next].attr & NAV_JUMP) && horiz < 56.0f && wp.z > feet.z + 10.0f && toWp < 60.0f && !standFirst(wp.z - feet.z))
         NavJump(st, buttons, now, "into a jump area", pos);
 }
 
@@ -9837,6 +9908,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "modes/zombie_skills.inl" // zombie bots use their class's skills (every PvP zombie mode but Darkness)
 #include "modes/zombie_pile.inl" // ...and climb on each other to a human they can't reach (human_ladder.inl: the moves)
 #include "modes/zombie_route.inl" // ...or take the ladder that leads up to him
+#include "modes/zombie_claws.inl" // ...and at arm's length, go for him and claw
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
 #include "other_aim.inl" // the modes made with plugins: at the head, ahead of who runs, or only when it's sure
 #include "knife_fight.inl" // modes 0-7: at the enemy with the knife in a Knife match or with no gun left
@@ -9926,7 +9998,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 int gm = GameMode();
                 bool pvp = (gm >= 0 && gm <= 7) || gm == 42;
                 float stockYaw = aim[1];
-                if (!scenario && !pvp && ZombieCloakAim(fakeclient, aim, buttons))
+                if (!scenario && !pvp && ZombieCloakAim(fakeclient, st, aim, buttons))
                 {
                     // the stock AI's move was meant for its own view: keep its direction on the ground for the new
                     // view (turned to a zombie, a bot backing off kept "backwards" and ran into it)
@@ -10248,8 +10320,9 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 }
                 // zombie bots throw their zombie bombs (modes/zombie_skills.inl), over the modes' driving
                 if (!scenario && !ZombieRouteStep(fakeclient, st, aim[1], fwd, side, buttons) && // modes/zombie_route.inl: up the ladder to a human
-                    !ZombiePileStep(fakeclient, st, v, aim, fwd, side, buttons) && ZombieBombMode(GameMode()))
-                    ZombieBombStep(fakeclient, st, v, aim, fwd, side, buttons);
+                    !ZombiePileStep(fakeclient, st, v, aim, fwd, side, buttons) &&
+                    !(ZombieBombMode(GameMode()) && ZombieBombStep(fakeclient, st, v, aim, fwd, side, buttons)))
+                    ZombieClawStep(fakeclient, st, v, aim, fwd, side, buttons); // modes/zombie_claws.inl
                 if (monsters)
                 {
                     Command cmd{ aim[1], aim[0], fwd, side, buttons };
@@ -10330,6 +10403,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         buttons |= IN_DUCK;
     if (dbg && !dbg->pvpControl && !PvpMode() && GameMode() != 49) // (mode 0: the game's fire stays held, botassist shoots: pvp_mixed.inl)
         __try { HoldFire(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg)
+        __try { ShPlantStill(fakeclient, fwd, side, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg) // break_way.inl: what it can break in its way
         __try { BreakWay(fakeclient, *dbg, aim, fwd, side, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg) // bot_skills.inl: what its gun does with the right button
@@ -10373,6 +10448,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         __try { NarrowFooting(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice && g_roomOpts.botHops && !g_omPlaying && BhMode(GameMode()))
         __try { BunnyHop(fakeclient, *dbg, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice)
+        __try { LedgeJump(fakeclient, *dbg, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { TrapStep(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)

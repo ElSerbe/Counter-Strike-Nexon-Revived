@@ -140,6 +140,35 @@ static bool ShUseGate(void* gate, void* user)
     }
 }
 
+static bool ShBigMonster(void* e);
+// The gates, turrets and big monsters of the map, looked for four times a second for everybody. Each bot went through all the map's things
+// (900 on Hellride) three times in every frame: most of the mode's time. Whoever uses them checks each again: one may have died since
+enum { SHW_GATE, SHW_TURRET, SHW_BIG, SHW_KINDS };
+static const std::vector<void*>& ShWatched(int kind)
+{
+    static std::vector<void*> lists[SHW_KINDS];
+    static float at = -100;
+    static int level = -1;
+    float now = Now();
+    if (level != g_nav.level || now < at || now - at > 0.25f)
+    {
+        level = g_nav.level;
+        at = now;
+        for (auto& l : lists)
+            l.clear();
+        ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+            const char* cls = ClassName(e);
+            if (cls && !strcmp(cls, "shelter_team_door"))
+                lists[SHW_GATE].push_back(e);
+            else if (cls && strstr(cls, "turret"))
+                lists[SHW_TURRET].push_back(e);
+            else if (ShBigMonster(e))
+                lists[SHW_BIG].push_back(e);
+        });
+    }
+    return lists[kind];
+}
+
 static void ShOpenGates(void* bot, ShBot& b, V3 me, float now)
 {
     static std::map<void*, float> tried; // by gate: not again before then
@@ -149,32 +178,33 @@ static void ShOpenGates(void* bot, ShBot& b, V3 me, float now)
     V3 way = b.goal - me;
     way.z = 0;
     float wl = Len2D(way);
-    ForEntitiesNear(me, 120.0f, [&](void* e) {
+    for (void* e : ShWatched(SHW_GATE))
+    {
         const char* cls = ClassName(e);
-        if (!cls || strcmp(cls, "shelter_team_door") || ShTeamOfEntity(e) != team)
-            return;
+        if (!cls || strcmp(cls, "shelter_team_door") || Len(ShClosest(me, e) - me) > 120.0f || ShTeamOfEntity(e) != team)
+            continue;
         auto t = tried.find(e);
         if (t != tried.end() && now < t->second && now > t->second - 5.0f)
-            return;
+            continue;
         V3 to = Center(e) - me;
         to.z = 0;
         float d = Len2D(ShClosest(me, e) - me);
         if (d > 90.0f || Len2D(to) > wl + 40.0f)
-            return;
+            continue;
         // ahead of it (within 70 degrees of its way)
         if (Len2D(to) > 1.0f && (to.x * way.x + to.y * way.y) / (Len2D(to) * wl) < 0.34f)
-            return;
+            continue;
         unsigned char* gate = (unsigned char*)PrivateOf(e);
         void* user = PrivateOf(bot);
         if (!gate || !user)
-            return;
+            continue;
         tried[e] = now + 3.0f;
         if (!ShUseGate(gate, user))
-            return;
+            continue;
         static int reports = 0;
         if (reports++ < 20)
             Log("Shelter: '%s' opens its team's gate at %.0f %.0f", ShBotName(bot).c_str(), Center(e).x, Center(e).y);
-    });
+    }
 }
 
 // ---------------------------------------------------------------- zombie nests, minibosses and the boss
@@ -228,16 +258,15 @@ static void* ShNestNear(V3 at, float range, int team)
 {
     void* best = nullptr;
     float bestD = range;
-    ForEntitiesNear(at, range, [&](void* e) {
-        if (!ShNestTurret(e, team))
-            return;
+    for (void* e : ShWatched(SHW_TURRET))
+    {
         float d = Len(Center(e) - at);
-        if (d < bestD)
+        if (d < bestD && ShNestTurret(e, team))
         {
             bestD = d;
             best = e;
         }
-    });
+    }
     return best;
 }
 
@@ -257,16 +286,15 @@ static void* ShBigNear(V3 at, float range)
 {
     void* best = nullptr;
     float bestD = range;
-    ForEntitiesNear(at, range, [&](void* e) {
-        if (!ShBigMonster(e))
-            return;
+    for (void* e : ShWatched(SHW_BIG))
+    {
         float d = Len(Center(e) - at);
-        if (d < bestD)
+        if (d < bestD && ShBigMonster(e))
         {
             bestD = d;
             best = e;
         }
-    });
+    }
     return best;
 }
 
@@ -463,12 +491,77 @@ static void* ShNestTarget(void* bot, ShBot& b, V3 eye, void* best)
     return best;
 }
 
-// ---------------------------------------------------------------- Wrecking Team: C4 on the barricades
-// Wrecking Team (skill 25) lets its player use the C4 against objects: the ordinary weapon_c4 (slot 5); planted in this
-// mode (CC4's plant, 0x10ff8500 -> 0x10ff8e40) it becomes a shelter C4 (CGrenade::ShelterTeamC4Think 0x1148a6c0) that
-// breaks the map's barricades (zbsbreak), the ones that close the shortcuts. A bot with the skill and a C4, sent to break
-// a barricade (SH_BREAK), walks up to it, draws the C4, holds attack until it's planted (the slot is empty), then backs
-// off 450 units (ShKeepAway).
+// ---------------------------------------------------------------- Wrecking Team: C4 on the walls only it brings down
+// Wrecking Team (skill 25) lets its player use the C4 against objects: the ordinary weapon_c4 (slot 5); planted in this mode (CC4's plant,
+// 0x10ff8500 -> 0x10ff8e40) it becomes a shelter C4 (CGrenade::ShelterTeamC4Think 0x1148a6c0). Its blast (0x1148aa90, 25 s later, 600 units)
+// sets off the things that take no damage at all: the map's "c4_object_brk" (wrecks and walls across the streets, Hellride's control rooms).
+// To the wooden barricades (zbsbreak) it does nothing: the game measures how far they are from their origin, which for them is the middle of
+// the map (planted right at one on Hellride, it lost no health). Those go down with axes and guns.
+// A bot with the skill, sent to such a wall by a player, walks up to it, asks for its C4, holds attack until it's planted (the slot is
+// empty), and everybody stays away from it until it has gone off.
+static bool ShC4Wall(void* e)
+{
+    const char* cls = e ? ClassName(e) : nullptr;
+    if (!cls || strcmp(cls, "func_breakable") || !F<int>(Vars(e), EV_SOLID) || !F<int>(Vars(e), 0x1fc /* targetname */))
+        return false;
+    return !strcmp(String(F<int>(Vars(e), 0x1fc)), "c4_object_brk");
+}
+
+struct ShLiveC4
+{
+    V3 at;
+    float until;
+};
+static std::vector<ShLiveC4> g_shC4s;
+static const float SH_C4_BLAST = 640.0f;
+
+// the nearest place, walking, that none of them reaches (straight away from it there's often a wall: a bot stood against one until its own
+// C4 killed it, and walls don't stop this blast)
+static bool ShSafeFromC4(V3 pos, V3& out)
+{
+    const std::vector<float> walk = OmFar({ pos }); // (other_goals.inl)
+    int best = -1;
+    for (size_t i = 0; i < walk.size(); i++)
+    {
+        if (walk[i] > 1e29f || (best >= 0 && walk[i] >= walk[best]))
+            continue;
+        const V3 p = g_nav.areas[i].center;
+        if (std::all_of(g_shC4s.begin(), g_shC4s.end(), [&](const ShLiveC4& c) { return Len2D(c.at - p) > SH_C4_BLAST + 40.0f; }))
+            best = (int)i;
+    }
+    if (best < 0)
+        return false;
+    out = g_nav.areas[best].center;
+    return true;
+}
+
+// out of the reach of a C4 about to go off
+static bool ShC4Away(ShBot& b, V3 pos, V3& goal, float& arrive, float now)
+{
+    for (size_t i = 0; i < g_shC4s.size();)
+        if (now > g_shC4s[i].until || g_shC4s[i].until - now > 90.0f)
+            g_shC4s.erase(g_shC4s.begin() + i);
+        else
+            i++;
+    for (const ShLiveC4& c : g_shC4s)
+    {
+        if (Len2D(c.at - pos) > SH_C4_BLAST)
+            continue;
+        if (now >= b.c4AwayUntil || b.c4AwayUntil - now > 9.0f)
+        {
+            if (!ShSafeFromC4(pos, b.c4AwayTo))
+                b.c4AwayTo = pos;
+            b.c4AwayUntil = now + 8.0f;
+        }
+        if (Len2D(b.c4AwayTo - pos) < 1.0f)
+            return false; // (nowhere to go)
+        goal = b.c4AwayTo;
+        arrive = 50.0f;
+        return true;
+    }
+    return false;
+}
+
 static bool ShHasC4(void* bot)
 {
     const char* c = SlotClassRaw(bot, 5);
@@ -484,10 +577,24 @@ static bool ShC4InHand(void* bot)
     return inHand && inHand == *(void**)(p + PLAYER_ITEMS + 16 * 5 + 4) && ShHasC4(bot);
 }
 
-// it goes to break this barricade with its C4 (the goal comes right up to it)
+// it has the skill and a C4, or the game would give it one now. Learning Wrecking Team doesn't give any: the key of the special
+// skill does ("zsht_skill_tier4", 0x10841570), one at a time, and the next a while after it (rules + 0x2718, 12 bytes a player: when
+// it's ready). The bots never pressed it, so none ever had a C4 (seen on Hellride, 2027-01-01)
+static bool ShC4Ready(void* bot)
+{
+    if (ShSkillLevel(bot, 25) <= 0)
+        return false;
+    if (ShHasC4(bot))
+        return true;
+    unsigned char* rules = ShRules();
+    unsigned char* at = rules && g_IndexOfEdict ? rules + 0x9c6 * 4 + g_IndexOfEdict(bot) * 12 : nullptr;
+    return at && Readable(at, 4) && *(float*)at < Now();
+}
+
+// it goes to bring this wall down with its C4 (the goal comes right up to it)
 static bool ShWantsC4(void* bot, ShBot& b)
 {
-    return b.task == SH_BREAK && b.object && ShSkillLevel(bot, 25) > 0 && ShHasC4(bot);
+    return b.task == SH_BREAK && ShC4Wall(b.object) && ShC4Ready(bot);
 }
 
 // the weapon handling's turn (ShelterBotThink): true while it plants (no other weapon is drawn)
@@ -497,20 +604,31 @@ static bool ShC4Think(void* bot, ShBot& b, V3 me, float now)
     {
         // planted (the C4 left its slot): away from it
         b.c4Planting = false;
-        V3 away;
-        if (b.object && ShAwayPoint(me, Center(b.object), 450.0f, away))
-        {
-            b.backOffFrom = away;
-            b.backOffUntil = now + 6.0f;
-        }
-        b.useless[b.object] = now + 20.0f; // (not back at it before it goes off)
+        unsigned char* mp = *(unsigned char**)(0x121d343c + g_mpDelta);
+        const int timer = mp && Readable(mp + 0x2ec, 4) ? *(int*)(mp + 0x2ec) : 25;
+        g_shC4s.push_back({ me, now + (std::min)((std::max)(timer, 5), 60) + 1.0f });
+        b.sentBreak = nullptr; // done
         static int reports = 0;
         if (reports++ < 20)
-            Log("Shelter: '%s' planted its C4 at a %s (Wrecking Team), backs off", ShBotName(bot).c_str(), b.object ? ClassName(b.object) : "?");
-        ShSay(bot, b, SAY_BREAK, 30.0f, "C4 planted on the barricade! Get back!");
+            Log("Shelter: '%s' planted its C4 (Wrecking Team), goes off in %d s: away from it", ShBotName(bot).c_str(), timer);
+        ShSay(bot, b, SAY_BREAK, 30.0f, "C4 planted! %d seconds, get away from it!", timer);
         return false;
     }
-    if (!ShWantsC4(bot, b) || Len2D(ShClosest(me, b.object) - me) > 80.0f)
+    const bool wants = ShWantsC4(bot, b);
+    const float left = wants ? Len2D(ShClosest(me, b.object) - me) : 1e9f;
+    if (wants && left < 250.0f && !ShHasC4(bot))
+    {
+        // (once near: the game puts the C4 in its hand with it)
+        if (now >= b.c4Ask || b.c4Ask - now > 3.0f)
+        {
+            b.c4Ask = now + 3.0f;
+            FakeCommand(bot, "zsht_skill_tier4");
+            Log("Shelter: '%s' asks for its C4 (Wrecking Team): %s", ShBotName(bot).c_str(), ShHasC4(bot) ? "has it" : "not given");
+        }
+        if (!ShHasC4(bot))
+            return false;
+    }
+    if (!wants || left > 80.0f)
     {
         b.c4Planting = false;
         return false;
@@ -534,7 +652,18 @@ static bool ShC4Think(void* bot, ShBot& b, V3 me, float now)
     return true;
 }
 
-// ShelterSwing's first look: holding the C4 next to its barricade, attack stays down until it's planted
+// the last word on a bot that plants its C4 (botassist.cpp, after everything else): still, on its feet, and the trigger down. Whatever
+// gets a stuck bot moving again made it jump every second, and each jump starts the three seconds all over
+static void ShPlantStill(void* bot, float& fwd, float& side, unsigned short& buttons)
+{
+    auto it = g_shBots.find(bot);
+    if (it == g_shBots.end() || !it->second.c4Planting || !ShRules() || !ShC4InHand(bot))
+        return;
+    fwd = side = 0;
+    buttons = (unsigned short)((buttons & ~(IN_JUMP | IN_DUCK)) | IN_ATTACK);
+}
+
+// ShelterSwing's first look: holding the C4 next to its wall, attack stays down until it's planted
 static int ShC4Button(void* bot, ShBot& b)
 {
     return b.c4Planting && ShC4InHand(bot) ? IN_ATTACK : 0;

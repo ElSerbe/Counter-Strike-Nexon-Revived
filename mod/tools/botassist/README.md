@@ -1304,7 +1304,14 @@ for isn't deposited (it was tried every think) nor gathered; a full pack only se
 Crowded resources (5 zombies, 8 with a gun, within 450) come after the others instead of never.
 The player's orders: radio3 (the C key) or "/orders" opens a menu (mp.dll's ShowMenu, 0x113f8940, sent in 175-character parts with
 "more" set: it sends one message as given): 1 gather, 2 defend the shelter, 3 repair, 4 build, 5 follow me, 6 free (each its job),
-7 the bots' skills; the chat words /gather, /defend, /repair, /build, /free do the same. The radio's follow and hold still work.
+7 the bots' skills; the chat words /gather, /defend, /repair, /build, /free do the same. With the player aiming at a barricade or a
+wall (1500 units), C asks about it first, and "/c4" sends straight away (`zombie_shelter_break.inl`). A wooden barricade (`zbsbreak`):
+the two nearest bots, with their weapons. A wall or wreck that only a C4 opens (`c4_object_brk`; it takes no other damage): the nearest
+bot with Wrecking Team, who asks for its C4 at the wall with the skill's key (`zsht_skill_tier4`: the game gives one each cooldown),
+holds attack three seconds without moving (a jump starts them again) and goes to the nearest place, walking, out of the blast's 600
+units; so does any other bot inside them. The C4 does nothing to the barricades: the game measures the distance to their origin, which
+is the map's middle. Shut doors with a button on the way (`zombie_shelter_doors.inl`: Hellride's control rooms and markets) get their
+button pressed. The radio's follow and hold still work.
 Skills (`kSkills`, from `zsht_skilltree.cso` and `cso_na_en.txt`): 3 points at the start, one a day (the game). The game's skill-up
 (0x10844830) checks only points, max level and the exclusive picks (one of 8/17/25, of 30/31/32, of the crafts 27/28/29); the tree's
 order (the table's "depend" column: the skill each leads to) is followed here. "/skills" (or orders 7) lists the team's bots: each
@@ -1660,6 +1667,11 @@ made in memory from the inventory's drawing (`WadFromDrawing`, tried outside the
 Each came from a place in the play data where somebody's bots stayed for minutes (#200). At a ladder's foot, on it and on the floor at once
 (cs_siege's vent), a bot jumps off after 1.2 s; and where a crouched jump is too low (45 u) it stands up first (63 u). All of them write a line in `botassist.log`.
 
+- `ledge_jump.inl`: steps of 42 to 60 u. The game's jump is lower for 1.3 s after the one before (pev fuser2), so a bot that missed one
+  tried again tired and missed again: 8 s each (up to 39) at Blood Castle's 56 u step, with 32 players. At a step like that its keys are
+  decided there, over everything else: on its feet, still until it's rested enough for that height, straight at it, straight on in the air.
+  In the game: everybody up in a second or so, 3 s the slowest. The simulator (otro/modtest/navsim) counts the tiredness too since then.
+
 - `wall_free.inl`: a bot that presses its keys and doesn't move for 0.7 s, with its body inside a wall **or inside another player**, goes to
   the closest free place within 32 u (`bot N at (...) is inside ...: moved to ...`). The engine's own way out isn't applied to bots.
 - `still_help.inl`:
@@ -1872,6 +1884,9 @@ behaviour. botassist.log: "holdout: N spots on <map>", "holdout: bot '...' holds
 on de_dust, cs_estate and de_santorini (a Python copy reading their .nav) spread the spots over the whole map.
 A few bots walk the map alone instead (one per 8 humans, from 6 humans): to a random place of the mesh's main part
 700-2500 away, then another (25 s at most each). "holdout: bot '...' walks the map alone".
+Zombies close by (every zombie PvP mode): a human bot turns to the one within 380 u in sight and shoots, with its pistol when the
+magazine is empty and the zombie on top of it, and puts a grenade away (`ZombieNearAim`, zombie_humans.inl); a zombie bot within
+115 u of a human goes for where they're about to be and keeps clawing (`zombie_claws.inl`). Both were measured against people's play data.
 Watching their back (every zombie PvP mode, `ZombieAwareAim` in zombie_humans.inl): the stock AI only sees in front of
 it, and bots backing off or walking to their spot were caught from behind. The nearest zombie in line of sight within
 650 is looked at after 0.3 s (12 degrees a move, a small aim error per zombie) and shot within 6 degrees, unless the
