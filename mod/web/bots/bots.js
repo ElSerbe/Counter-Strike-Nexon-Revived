@@ -135,7 +135,7 @@
     bal.textContent = "Weapon balance: " + (room.weaponBalance ? "On" : "Off");
     bal.disabled = !room.host || room.waiting === false;
     bal.title = (room.weaponBalance
-      ? "On: weapon damage against zombies is evened out by weapon type (strong weapons do less, weak ones more)."
+      ? "On: weapon damage against zombies is evened out weapon by weapon (strong weapons do less, weak ones more)."
       : "Off: every weapon does its normal damage.") + (room.host ? " Click to turn it " + (room.weaponBalance ? "off" : "on") + "; your next rooms remember it." : " Only the host can change it.");
     const opts = `<option value="0">Any weapon</option>` + presets.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
     if (!presets.some(p => p.id === newPreset)) newPreset = 0;
@@ -635,7 +635,7 @@
   $("balance").addEventListener("click", async () => {
     if (!room || !room.host) return;
     await send({ action: "balance", on: !room.weaponBalance });
-    toast(room.weaponBalance ? "Weapon balance on: damage against zombies is evened out by weapon type." : "Weapon balance off: normal weapon damage.");
+    toast(room.weaponBalance ? "Weapon balance on: damage against zombies is evened out weapon by weapon." : "Weapon balance off: normal weapon damage.");
   });
   $("fmclose").addEventListener("click", () => $("fm").classList.add("hidden"));
   $("fmlist").addEventListener("click", e => {

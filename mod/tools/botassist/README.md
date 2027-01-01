@@ -115,6 +115,9 @@ What makes the picture stop, found with it (#356):
   its own, from a table of where they are in the archives (`botassist_disk_map.txt`, `mod/tools/gen_disk_map.py`: run it again if the
   game's archives change; the launcher writes the mods' own, `Data/custommods_disk_map.txt`). The code of the DLLs is on that disk too, and Windows takes it
   out of memory when it's short of it: it's brought in again before each match. `FirstSight=0` turns it all off;
+- a map's load (the `load:` line): every character of the game was read with each map, 1.6 GB of the 2.1 it took, and its model once
+  more to compare it with the guests'. `map_load.inl` leaves each one for when somebody has it, and compares none (`LazyPlayers=0`
+  turns it off);
 - the graphics driver: the engine asked it something before each surface and each panel, and waited for the answer
   (`driver_questions.inl`): 10 to 40 more frames per second without it. `DriverQuestions=1` leaves it asking.
 

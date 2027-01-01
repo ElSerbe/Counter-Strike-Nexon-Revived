@@ -157,6 +157,9 @@ static void SeAsk(SeJob* job, bool first) // `first`: somebody is waiting to be 
     SetEvent(g_seWake);
 }
 
+static std::set<std::string> g_seLoaded; // in this map: they stay in the engine's memory
+static const double SE_APART = 0.05; // between one character loaded and the next: a round's start showed four in one frame, 282 ms
+
 // what the engine calls for each player it's about to draw: the model of the name they have, loaded there and then
 static void* __cdecl HookedSeSetup(int i)
 {
@@ -166,21 +169,22 @@ static void* __cdecl HookedSeSetup(int i)
     char* slot = &MhHw<char>(SE_SLOT + i * SE_SLOT_SIZE);
     if (!*name || !_stricmp(name, slot))
         return g_seSetup(i);
-    static std::set<std::string> loaded; // (in this session: they stay in the engine's memory)
-    SeJob* job = loaded.count(name) ? nullptr : SeFind("c:", name);
+    static double last = 0;
+    SeJob* job = g_seLoaded.count(name) ? nullptr : SeFind("c:", name);
     if (!job)
         return g_seSetup(i);
     SeAsk(job, true);
     static std::map<int, DWORD> held;
     DWORD now = GetTickCount();
     auto h = held.insert({ i, now }).first;
-    if (job->state != 2 && now - h->second < SE_HOLD)
+    if ((job->state != 2 || PerfNow() - last < SE_APART) && now - h->second < SE_HOLD)
         return *(void**)(slot + SE_SLOT_MODEL);
     DWORD waited = now - h->second;
     held.erase(h);
-    loaded.insert(name);
+    g_seLoaded.insert(name);
     double since = PerfNow();
     void* model = g_seSetup(i);
+    last = PerfNow();
     static int reports = 0;
     if (reports++ < 60)
         Log("first sight: '%s', %.1f MB read by our thread in %.0f ms%s; not shown for %u ms, and loading it took %.0f ms of a frame", name,
@@ -195,6 +199,7 @@ static void SeFrame(bool first)
         return;
     if (first)
     {
+        g_seLoaded.clear(); // (a new map forgets them: map_load.inl)
         for (auto& j : g_seJobs) // (asked for again: Windows may have needed the memory)
             InterlockedCompareExchange(&j.second.state, 0, 2);
         SeAsk(SeFind("", "match"), false);     // (the notices, the weapons' pictures, shells, what everybody appears with)

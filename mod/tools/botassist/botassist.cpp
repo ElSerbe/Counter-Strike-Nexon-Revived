@@ -7946,6 +7946,7 @@ static DWORD VcDelta(HMODULE m);
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "driver_questions.inl"
 #include "first_sight.inl" // a character, a weapon, an explosion: read from the disk before the frame that shows them
+#include "map_load.inl" // a map's load without the characters nobody is playing with
 #include "mod_portrait.inl" // and their portrait in the match
 #include "woman_arm.inl"    // a woman's arm with the weapons whose first choice isn't the arm
 #include "mod_characters.inl" // and their voices, ability and scenario levels
@@ -11227,6 +11228,7 @@ static void FixScoreboard(HMODULE client)
 #include "texture_memory.inl" // smaller textures when the game is running out of memory
 #include "texture_names.inl" // two models with a texture of the same name
 #include "lobby_window.inl" // the lobby's window after alt-tab
+#include "room_password.inl" // a room's password reaches the server (#381)
 #include "missing_sprites.inl" // a model's sprite that isn't there
 
 static void HookAiSettingsButton(HMODULE gameUi)
@@ -11994,6 +11996,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallModHands(client);    // mod_hands.inl
             InstallDriverQuestions();   // driver_questions.inl (after mod_hands.inl: hw.dll's place)
             InstallFirstSight();        // first_sight.inl (the same)
+            InstallMapLoad();           // map_load.inl
             InstallModelBoxes(GetModuleHandleA("hw.dll")); // model_boxes.inl
             InstallModPortrait(client); // mod_portrait.inl
             InstallModModelNames();     // mod_model_names.inl
@@ -12010,6 +12013,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallTextureMemory();  // texture_memory.inl (after mod_hands.inl, which checks the same function)
             InstallTextureNames();   // texture_names.inl
             InstallLobbyWindow();    // lobby_window.inl
+            InstallRoomPassword();   // room_password.inl
             InstallMissingSprites(); // missing_sprites.inl
             InstallNewCharacterVoices(client); // new_characters.inl
             InstallModCharacters(client); // mod_characters.inl
