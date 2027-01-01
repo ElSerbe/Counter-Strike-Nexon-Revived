@@ -67,6 +67,7 @@ struct RoomOptions
     bool endless = false;
     bool zombieWeapons = true;
     int flashlights = 1;
+    int darkness = 0; // the zombie modes: 0 the map's light, 1 dusk, 2 night, 3 pitch dark (darkness.inl)
     int gdmWeapons = 1;   // Gun Deathmatch's weapon set: 1 Revived (the game's tables), 2 Classic, 3 Classic (Cash), 4 Crazy Event, 5 Premium Event, 6 Random, 7 the host's own list (gdmLevels), 8 random from one of the host's weapon filters (gdmPool)
     std::string gdmLevels, gdmPool; // "<kills>:<weapon>,<weapon>;..." and "<weapon>,<weapon>..." by the game's numbers
     int dice = 0, diceEvery = 60, diceLasts = 20, diceLuck = 0, diceBan = 0; // dice.inl
@@ -114,6 +115,7 @@ static void SetRoomOptions(const std::string& json)
         o.endless = JsonInt(obj, "endless", 0) != 0;
         o.zombieWeapons = JsonInt(obj, "zombieWeapons", 1) != 0;
         o.flashlights = (std::max)(0, (std::min)(2, JsonInt(obj, "flashlights", 1)));
+        o.darkness = (std::max)(0, (std::min)(3, JsonInt(obj, "darkness", 0)));
         o.gdmWeapons = (std::max)(1, (std::min)(8, JsonInt(obj, "gdmWeapons", 1)));
         o.gdmLevels = JsonStr(json, "gdmLevels");
         o.gdmPool = JsonStr(json, "gdmPool");
@@ -178,6 +180,8 @@ static void SetRoomOptions(const std::string& json)
         TopWeaponsText(o.noTopWeapons), o.zombieHealth, o.weaponTactics ? "on" : "off", o.weaponSkills ? "on" : "off", o.endless ? "on" : "off",
         o.zombieWeapons ? "in every mode" : "zombie modes only",
         o.flashlights == 0 ? "off" : o.flashlights == 2 ? "always on" : "when alert");
+    if (o.darkness)
+        Log("room options: darkness %d of 3", o.darkness);
     if (o.recoil != 100)
         Log("room options: the weapons kick %d%% of their own", o.recoil);
     if (o.botZombieDamage != 100 || o.zombieLast)

@@ -341,7 +341,7 @@ static void DcBlowUp(int i, void* e)
 // the light of the map (style 0). The engine keeps the text's address, so the map's own one is put back as it was
 static const DWORD DC_HW_LIGHTSTYLE = 0x740a50, DC_HW_STYLES = 0x256dc38;
 static const int DC_ENG_LIGHTSTYLE = 46;
-static const char DC_DARK[] = "f"; // (m is the map's light as it is, a none at all)
+static const char DC_DARK[] = "f", DC_DARKER[] = "a"; // (m is the map's light as it is, a none at all; the second when the map is dark already: darkness.inl)
 static bool DcLights(bool out)
 {
     typedef void(__cdecl * LightFn)(int style, const char* light);
@@ -355,11 +355,11 @@ static bool DcLights(bool out)
         if (!*style || !Readable((void*)*style, 1))
             return false;
         g_dcLights = *style;
-        fn(0, DC_DARK);
+        fn(0, g_dcLights[0] > DC_DARK[0] + 1 ? DC_DARK : DC_DARKER);
     }
     else if (!out && g_dcLights)
     {
-        if (*style && !strcmp(*style, DC_DARK)) // (the mode didn't change it meanwhile)
+        if (*style == DC_DARK || *style == DC_DARKER) // (the mode didn't change it meanwhile)
             fn(0, g_dcLights);
         g_dcLights = nullptr;
     }

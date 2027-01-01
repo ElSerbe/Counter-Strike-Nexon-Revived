@@ -771,6 +771,12 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
 - Zombie Union's weapon sets (modes/zombie_union.inl): client.dll has the table of the modes that use them six times; all six are changed.
 - Page layout: the title bar is fixed and everything below it is one scrolling page of cards; nothing is sticky.
 
+## Zombie modes in the dark (the room option "Darkness", darkness.inl)
+
+#432, 2027-01-01. 1 dusk, 2 night, 3 pitch dark: the engine's light style 0 (the map's own light) is set to "e", "c" or "b" (m is as it
+comes; the game goes down to "f" by itself when the zombies appear), which every PC of the match gets. From 2 on the human AI players have `EF_DIMLIGHT` (their flashlight). Not in Zombie Darkness (29)
+nor in a map that is darker already. The dice's blackout goes on top of it and gives it back.
+
 ## Zombie modes: the room's T only picks the look (HumansStartMode)
 In the zombie modes where every player starts human (8, 9, 14, 20, 24, 29, 35, 36, 43, 44, 45, 54, 58) the room's AI
 players on T were added as terrorists: the zombies' side from the start, and the game took them out when the round
@@ -1065,8 +1071,14 @@ time; zombies wait for a countdown at the start and get stronger in the last 30 
 `modes/scenario_errands.inl` (#438, #439, 2027-01-01). Zombie Scenario and Disaster Zone: with nothing within 320 units and no order, an
 AI player takes the supply box that's its own (each box is for one player), uses the stations with health ($5000) and armor ($1000), and
 pays for the barrier at Double Gate's machine ($5000 a level, 28 the most; one at a time, and it keeps $2000). `modes/scenario_spread.inl`:
-teammates walk through each other there, so they step aside when one stands inside somebody; `sight.inl` sees out of the body it's inside
+teammates walk through each other there, so they step aside when one stands inside somebody (the human ones of the zombie modes too, in the
+spot they hold); `sight.inl` sees out of the body it's inside
 of. `modes/scenario_deep_water.inl` (#442): what's in deep water is shot at from dry ground, and who falls in swims to a ladder.
+
+`modes/scenario_retry.inl` (#433): a Round Retry asked for right after another item was used is never sent, but the game notes it as asked
+and took no other press for the rest of the match: the note goes after 1.5 s without an answer;
+`modes/scenario_counts.inl` (#434): how many medkits, respawns and round retries a person has is told to their screen again when it changes;
+the match did it once, often before the server had answered, and the bar said "x 0".
 
 `modes/scenario_buys.inl` (#326, 2026-12-25). A bot's draw didn't look at the price: with a weapon over $7500 in its filter it tried four
 times and stayed with the gun the mode gives, and each try bought a random pistol first, so in the end not even a cheaper one, nor its

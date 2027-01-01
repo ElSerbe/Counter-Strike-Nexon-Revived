@@ -1,7 +1,9 @@
-// ---------------------------------------------------------------- the scenario modes: not one inside the other
+// ---------------------------------------------------------------- the scenario and zombie modes: not one inside the other
 // There teammates walk through each other, so nothing kept the AI players from ending in the very same spot, nine of them inside the
 // person who played (zs_crack1, 2027-01-01). One that stands inside somebody else for SO_WAIT seconds takes a step to its own side, over
 // floor; of two AI players the one with the higher number, and always when the other is a person.
+// In the zombie modes the human ones, standing still (up to six in one point of their spot in the recordings of zm_dust_world, #200): the
+// place they hold is 48 units wide, a step stays in it.
 static const float SO_NEAR = 30.0f, SO_WAIT = 0.5f, SO_STEP = 46.0f;
 
 struct SoBot
@@ -23,9 +25,15 @@ static bool SoFloor(void* bot, V3 from, float yaw)
 
 static void SoStep(void* bot, float* aim, float& fwd, float& side, unsigned short& buttons, float now)
 {
-    if (!SsmActive() || !Alive(bot))
+    const bool scenario = SsmActive();
+    if ((!scenario && !ZombieMode(GameMode())) || !Alive(bot) || (!scenario && !IsHuman(bot)))
         return;
     unsigned char* v = Vars(bot);
+    if (!scenario && Len2D(Vec((float*)(v + EV_VELOCITY))) > 60.0f && !g_soBots[bot].until)
+    {
+        g_soBots[bot].since = 0;
+        return;
+    }
     SoBot& b = g_soBots[bot];
     if (F<int>(v, 0x118) == 5 /* on a ladder */ || !(F<int>(v, EV_FLAGS) & 0x200) || (buttons & ER_USE))
     {
@@ -41,7 +49,7 @@ static void SoStep(void* bot, float* aim, float& fwd, float& side, unsigned shor
         for (int i = 1; i <= most && !in; i++)
         {
             void* e = i == self ? nullptr : SfPlayerAt(i);
-            if (!e || !Alive(e) || (i > self && (F<int>(Vars(e), EV_FLAGS) & 0x2000 /* FL_FAKECLIENT */)))
+            if (!e || !Alive(e) || (!scenario && !IsHuman(e)) || (i > self && (F<int>(Vars(e), EV_FLAGS) & 0x2000 /* FL_FAKECLIENT */)))
                 continue;
             const V3 at = Origin(e);
             if (fabsf(at.x - pos.x) < SO_NEAR && fabsf(at.y - pos.y) < SO_NEAR && fabsf(at.z - pos.z) < 60.0f)

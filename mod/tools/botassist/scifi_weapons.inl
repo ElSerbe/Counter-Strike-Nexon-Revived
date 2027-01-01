@@ -2040,6 +2040,7 @@ static void WeaponNetAnimation(const WeaponNetState& s,int serial,int sequence,i
 #include "hellfire_fixes.inl"
 #include "turtle_rabbit_fixes.inl"
 #include "arcana_fixes.inl"
+#include "twin_hawk_fixes.inl" // Twin Hawk: the shockwave as it reloads (#435)
 #include "thunderflash_fixes.inl"
 #include "destroyer_fixes.inl"
 #include "starforge_fixes.inl"
@@ -2283,6 +2284,7 @@ static void SfFrame()
         SF_PART(HfFrame);
         SF_PART(TrFrame);
         SF_PART(AcFrame);
+        SF_PART(ThFrame);
         SF_PART(HgFrame);
         SF_PART(DrFrame);
         SF_PART(FgFrame);

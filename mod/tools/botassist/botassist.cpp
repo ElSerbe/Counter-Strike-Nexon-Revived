@@ -7861,6 +7861,8 @@ static void GiveOrder(Order order, void* by, const std::vector<void*>* only); //
 #include "modes/scenario_deep_water.inl" // the co-op modes: out of deep water
 #include "modes/scenario_left_behind.inl" // the co-op modes: bots far behind come along
 #include "modes/scenario_result.inl" // the scenarios' own result window
+#include "modes/scenario_counts.inl" // how many medkits, respawns... each person has, told again when it changes (#434)
+#include "modes/scenario_retry.inl"
 #include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
 #include "modes/scenario_errands.inl" // Zombie Scenario: the bots take their supply boxes, use the stations and pay for the barrier (#438, #439)
 #include "modes/scenario_spread.inl" // the scenario modes: the AI players don't stand inside each other
@@ -7885,6 +7887,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "no_way_out.inl"     // Adamant, of Nexon's last scenario maps
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "dice.inl" // the room options for the dice and the events of the room
+#include "darkness.inl" // the zombie modes in the dark (#432)
 #include "movement.inl" // the room options for a parachute and jumps in a row
 #include "jump_rules.inl" // jumps in a row on the server and on each player's screen
 #include "gore.inl" // the room option of more blood
@@ -8219,6 +8222,7 @@ static void HookedStartFrame()
         BotCostumesFrame(); // bot_costumes.inl: the rooms whose bots wear no accessories
         StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor
         SafeDcFrame(); // dice.inl: the rooms with dice or events
+        DarknessFrame(); // darkness.inl: the zombie modes' rooms in the dark
         SafeMovementFrame(); // movement.inl: the rooms with parachutes or jumps in a row
         JrAsk(); // jump_rules.inl
         SafeJumpRules(g_jrServer);
@@ -8281,6 +8285,8 @@ static void HookedStartFrame()
         }
         HwPart("personalities");
         SrwFrame(); // the scenarios' result window (modes/scenario_result.inl)
+        CountsFrame(); // the scenarios' bar of items (modes/scenario_counts.inl)
+        RetryFrame(); // a Round Retry that got no answer (modes/scenario_retry.inl)
         AfFrame(); // the host's own AI players: what they did, for the server (ai_friends.inl)
         PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
         HwPart("navigation tools");
@@ -10471,6 +10477,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         __try { LedgeJump(fakeclient, *dbg, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { SoStep(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (fwd == 0 && side == 0 && g_edictToVars >= 0 && F<int>(Vars(fakeclient), 0x118) != 5 /* not on a ladder */)
+        buttons &= ~(8 | 16 | 512 | 1024); // standing still: no movement keys either (the recordings showed them running against a wall)
     if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { ErStep(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)
