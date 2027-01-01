@@ -371,9 +371,12 @@ spends Item Extension Coupons, one a day. The coupons come from taking things ap
 the Rift Exchange change their stock every six hours (0:00, 6:00, 12:00 and 18:00). The Supply Depot sells every decoder,
 for 500 to 4,000 medals. You can hold up to 20,000 medals.
 
+**Encyclopedia** (the lobby's **Info** button): every weapon, character, costume and item of the game, the ones you don't have
+in grey. Right click on one for what it does and where to get it here. The **Mode** tab explains each mode and starts a match.
+
 **Economy in the zombie modes** (new, please report how it goes): off by default, in **Extra Settings**. Weapons cost their
 price there: you choose the starting money, the limit and how much damage, kills, assists, infections and rounds pay. A kill pays
-more with a weapon that's harder to kill with. The bots pay too.
+more with a weapon that's harder to kill with, and **Purchases each round** can limit how many weapons one buys. The bots pay too.
 
 **Big heads** in **Extra Settings**, in any mode.
 

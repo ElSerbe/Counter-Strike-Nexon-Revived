@@ -259,9 +259,11 @@
     pick("economy", room.options.economy || 0, 0);
     pick("economylimit", room.options.economyLimit || 16000, 16000);
     pick("economyrewards", room.options.economyRewards || 100, 100);
+    pick("economybuys", room.options.economyBuys || 0, 0);
     $("econcard").classList.toggle("hidden", !room.economyMode);
     $("econlimitrow").classList.toggle("hidden", !room.options.economy);
     $("econrewardsrow").classList.toggle("hidden", !room.options.economy);
+    $("econbuysrow").classList.toggle("hidden", !room.options.economy);
     $("bosscard").classList.toggle("hidden", !room.bossHealthMode);
     onOff($("playernames"), !!room.options.playerNames, edit);
     for (const [id, key, def, text] of [["minemost", "mineMost", 31, n => "Up to " + n], ["minechance", "mineChance", 100, n => n + " %"]]) {
@@ -368,6 +370,7 @@
   $("economy").addEventListener("change", () => send({ options: { economy: +$("economy").value } }));
   $("economylimit").addEventListener("change", () => send({ options: { economyLimit: +$("economylimit").value } }));
   $("economyrewards").addEventListener("change", () => send({ options: { economyRewards: +$("economyrewards").value } }));
+  $("economybuys").addEventListener("change", () => send({ options: { economyBuys: +$("economybuys").value } }));
   $("recoil").addEventListener("change", () => send({ options: { recoil: +$("recoil").value } }));
   $("notop").addEventListener("change", () => send({ options: { noTopWeapons: +$("notop").value } }));
   $("botdamage").addEventListener("change", () => send({ options: { botZombieDamage: +$("botdamage").value } }));

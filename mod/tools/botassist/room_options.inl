@@ -33,7 +33,7 @@
 //  - endless: the match never ends by itself, round after round until the players leave (endless_rounds.inl); off
 //  - zombieWeapons: the zombie modes' Nata Knife, Hammer, Flame and Holy Water Grenades can be bought in every mode
 //    (zombie_weapons.inl); on unless the room turns it off
-//  - economy, economyLimit, economyRewards: zombie modes, weapons cost money (zombie_economy.inl); economy is the starting
+//  - economy, economyLimit, economyRewards, economyBuys: zombie modes, weapons cost money (zombie_economy.inl); economy is the starting
 //    money, 0 (off) unless the room turns it on
 //  - dice, diceEvery, diceLasts, diceLuck, diceBots, diceBan, events, eventLasts, eventBan: the dice and the events of the room
 //    (dice.inl says what each one is); off unless the room turns them on
@@ -59,6 +59,7 @@ struct RoomOptions
     int playerHealth = 0, playerArmor = 0; // Studio maps: a human's health and armor at the spawn (0: the mode's own)
     bool noFallDamage = false;             // nobody is hurt by a fall (studio_player.inl)
     int markerSize = 0;                    // Studio editor: the Build Marker's area, 10-40 blocks a side (0: the game's own)
+    int economyBuys = 0; // zombie_economy.inl: the weapons one can buy each round (0: no limit)
     int economy = 0, economyLimit = 16000, economyRewards = 100; // zombie modes: the starting money (0: buying is free), the limit, the rewards (%)
     bool buyZones = false;
     bool weaponTactics = true;
@@ -141,6 +142,7 @@ static void SetRoomOptions(const std::string& json)
         o.economy = (std::max)(0, (std::min)(16000, JsonInt(obj, "economy", 0)));
         o.economyLimit = (std::max)(4000, (std::min)(32000, JsonInt(obj, "economyLimit", 16000)));
         o.economyRewards = (std::max)(0, (std::min)(400, JsonInt(obj, "economyRewards", 100)));
+        o.economyBuys = (std::max)(0, (std::min)(10, JsonInt(obj, "economyBuys", 0)));
         o.playerHealth = JsonInt(obj, "playerHealth", 0);
         if (o.playerHealth)
             o.playerHealth = (std::max)(100, (std::min)(1000, o.playerHealth));

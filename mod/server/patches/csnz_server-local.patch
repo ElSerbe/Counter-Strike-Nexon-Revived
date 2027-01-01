@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..4240028 100644
+index b5e72be..f770b40 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,39 @@ endif()
+@@ -38,6 +38,40 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -18,6 +18,7 @@ index b5e72be..4240028 100644
 +target_sources(PROJECTNAME PRIVATE "manager/hardmissions.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/rewardboxes.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/honorshop.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/encyclopedia.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/loginsupplies.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/redeemcodes.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/translation.cpp")
@@ -42,7 +43,7 @@ index b5e72be..4240028 100644
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -46,6 +79,8 @@ target_sources(PROJECTNAME PRIVATE "user/userinventoryitem.cpp")
+@@ -46,6 +80,8 @@ target_sources(PROJECTNAME PRIVATE "user/userinventoryitem.cpp")
  target_sources(PROJECTNAME PRIVATE "user/userloadout.cpp")
  target_sources(PROJECTNAME PRIVATE "room/room.cpp")
  target_sources(PROJECTNAME PRIVATE "room/roomsettings.cpp")
@@ -51,7 +52,7 @@ index b5e72be..4240028 100644
  target_sources(PROJECTNAME PRIVATE "room/gamematch.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channel.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channelserver.cpp")
-@@ -56,6 +91,9 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +92,9 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -61,7 +62,7 @@ index b5e72be..4240028 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +112,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +113,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -70,7 +71,7 @@ index b5e72be..4240028 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +188,8 @@ if (MSVC)
+@@ -148,6 +189,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -5692,6 +5693,248 @@ index 0000000..c8a5eaa
 +	bool NotYet(int userID, int itemID);
 +	// the same, and the player was who sent it to the shop or the decoder: the one they were given goes back
 +	bool TakenBack(int userID, int itemID);
++}
+diff --git a/src/manager/encyclopedia.cpp b/src/manager/encyclopedia.cpp
+new file mode 100644
+index 0000000..c0e4156
+--- /dev/null
++++ b/src/manager/encyclopedia.cpp
+@@ -0,0 +1,220 @@
++// Offline build: the game's own Encyclopedia, in the window of the Info button (#415). Its lists (every weapon, character, costume and
++// item, with or without the ones the player doesn't have) come from the game's own tables; whoever opens one asks for the rest here, packet
++// 172 (client RE, 2027-01-01: hw.dll's 0x020a3770 reads the answers, GameUI's 0x10411df0 is the window):
++//  - client: u8 0, u8 kind, u16 id = tell me about it; u8 1, u8 kind, u16 id, u8 stars = its rating; u8 2, u16, u16 = a list; u8 4, u16
++//    mode = play that mode.
++//  - server: u8 0, u8 kind, u16 id, u16 parts, then each part: 1 = where it's got (u16 ways: 1 decoder, 2 event, 4 Mileage Shop, 8 basic, 16
++//    Internet cafe, 32 daily rewards, 64 shop, 128 bingo, 256 Season Pass, 512 VIP; with 1, u16; with 2, the event's text; with 1024, u16),
++//    2 = what it admits (u16: 1 enhancement, 2 paints, 4 parts, 8 more days, 16 disassembly, 32 ascension), 4 = a text, 8 = the
++//    ratings, 16 = the parts people like, 32 = a video, 64 = its places by season, 128 = a mode's choices.
++#include "encyclopedia.h"
++#include "itemmanager.h"
++#include "luckyitemmanager.h"
++#include "packetmanager.h"
++#include "usermanager.h"
++#include "warbondmanager.h"
++#include "main.h"
++#include "serverconfig.h"
++#include "common/logger.h"
++#include "interface/iuser.h"
++#include "net/receivepacket.h"
++#include "net/sendpacket.h"
++#include "nlohmann/json.hpp"
++
++#include <algorithm>
++#include <fstream>
++#include <functional>
++#include <map>
++#include <set>
++#include <sstream>
++
++using namespace std;
++using json = nlohmann::json;
++
++namespace
++{
++	enum Ways { DECODER = 1, EVENT = 2, BASIC = 8, DAILY = 32, SHOP = 64, BINGO = 128, PASS = 256 };
++	enum Admits { ENHANCE = 1, PAINT = 2, PARTS = 4, EXTEND = 8, DISASSEMBLY = 16 };
++
++	struct Entry
++	{
++		int ways = 0;
++		vector<string> where; // in words, the best ones first
++	};
++	map<int, Entry> s_Entries;
++	set<int> s_Enhance, s_Paint;
++	bool s_Loaded = false;
++
++	json Read(const char* name)
++	{
++		ifstream f(string("Data/") + name);
++		json j = json::parse(f, nullptr, false, true);
++		return j.is_discarded() ? json::object() : j;
++	}
++
++	void Add(int item, int way, const string& where)
++	{
++		Entry& e = s_Entries[item];
++		e.ways |= way;
++		if (find(e.where.begin(), e.where.end(), where) == e.where.end())
++			e.where.push_back(where);
++	}
++
++	// every item number under the keys named, however deep
++	void Each(const json& j, const set<string>& keys, const function<void(int, const json&)>& fn)
++	{
++		if (j.is_array())
++			for (auto& x : j)
++				Each(x, keys, fn);
++		if (!j.is_object())
++			return;
++		for (auto& x : j.items())
++			if (!keys.count(x.key()))
++				Each(x.value(), keys, fn);
++			else if (x.value().is_number_integer())
++				fn(x.value().get<int>(), j);
++			else if (x.value().is_array())
++			{
++				for (auto& n : x.value())
++					if (n.is_number_integer())
++						fn(n.get<int>(), j);
++					else
++						Each(n, keys, fn);
++			}
++	}
++
++	void Load()
++	{
++		s_Loaded = true;
++		for (auto items : { &g_pServerConfig->defUser.defaultItems, &g_pServerConfig->defUser.pseudoDefaultItems })
++			for (int item : *items)
++				Add(item, BASIC, "Everybody has it");
++		json passes = Read("Warbonds.json");
++		if (passes.contains("Warbonds"))
++			for (auto& w : passes["Warbonds"])
++			{
++				string name = w.value("Name", ""), type = w.value("Type", "");
++				bool shop = type == "Daily" || type == "Supply";
++				Each(w, { "ItemID" }, [&](int item, const json& j) {
++					int cost = j.contains("Cost") && j["Cost"].is_number() ? j["Cost"].get<int>() : 0;
++					Add(item, SHOP, name + (shop ? "" : " pass") + (cost ? ": " + to_string(cost) + " medals" : ""));
++				});
++			}
++		json gear = Read("ShopGear.json");
++		for (const char* shop : { "BlackMarket", "RiftExchange" })
++			if (gear.contains(shop))
++				Each(gear[shop], { "ItemID" }, [&](int item, const json& j) {
++					Add(item, SHOP, string(shop == string("BlackMarket") ? "Black Market: " : "Rift Exchange: ") + to_string(j.value("Price", 0)) +
++						(shop == string("BlackMarket") ? " medals" : " Rift Tickets"));
++				});
++		Each(Read("RiftExchange.json"), { "ItemID" }, [](int item, const json& j) { Add(item, SHOP, "Rift Exchange: " + to_string(j.value("Price", 0)) + " Rift Tickets"); });
++		Each(Read("SeasonPass.json"), { "Item", "ItemID" }, [](int item, const json&) { Add(item, PASS, "Season Pass"); });
++		Each(Read("DailyLogin.json"), { "Item" }, [](int item, const json&) { Add(item, DAILY, "Daily login"); });
++		Each(Read("Bingo.json"), { "ItemIDs" }, [](int item, const json&) { Add(item, BINGO, "Bingo"); });
++		json modes = Read("ModeRewards.json");
++		if (modes.contains("Modes"))
++			for (auto& m : modes["Modes"])
++				Each(m, { "Items", "Clear", "ClearOneOf", "Item" }, [&](int item, const json&) { Add(item, EVENT, "Playing " + m.value("Name", "")); });
++		json craft = Read("Crafting.json");
++		for (const char* kind : { "blueprints", "durables" })
++			if (craft.contains(kind) && craft[kind].is_object())
++				for (auto& rank : craft[kind].items())
++					if (rank.value().is_array())
++						for (auto& n : rank.value())
++							if (n.is_number_integer())
++								Add(n.get<int>(), EVENT, "Crafting");
++		// the decoders the game gives, and the other boxes
++		map<int, int> itemOf;
++		for (auto& i : g_LuckyItemManager.GetItems())
++			itemOf[i.itemBoxItemID] = i.itemId;
++		for (ItemBox* box : g_LuckyItemManager.GetItemBoxes())
++		{
++			string name = g_WarbondManager.ItemName(box->itemId);
++			if (name.empty())
++				continue;
++			for (auto& rate : box->rates)
++				for (int id : rate.items)
++				{
++					auto i = itemOf.find(id);
++					if (i != itemOf.end() && i->second != box->itemId)
++						Add(i->second, DECODER, name);
++				}
++		}
++		ifstream f("Data/ReinforceMaxLv.csv");
++		for (string line; getline(f, line);)
++			if (atoi(line.c_str()) > 0)
++				s_Enhance.insert(atoi(line.c_str()));
++		json paints = Read("WeaponPaints.json");
++		for (auto& p : paints.items())
++			if (p.value().is_object() && atoi(p.key().c_str()) > 0)
++				s_Paint.insert(atoi(p.key().c_str()));
++		Logger().Info("Encyclopedia: where to get %d items\n", (int)s_Entries.size());
++	}
++
++	int Admitted(int item)
++	{
++		auto cell = [&](const char* column) { return atoi(g_WarbondManager.ItemField(item, column).c_str()); };
++		string cls = g_WarbondManager.ItemField(item, "ClassName");
++		bool weapon = cls == "Equipment" || cls == "PeriodicItem";
++		int admits = s_Enhance.count(item) ? ENHANCE : 0;
++		if (s_Paint.count(item))
++			admits |= PAINT;
++		if (weapon && cell("WeaponPart") > 0)
++			admits |= PARTS;
++		if ((weapon || cls == "Class") && !(s_Entries.count(item) && s_Entries[item].ways & BASIC))
++			admits |= EXTEND;
++		if (cell("DisReward1") > 0)
++			admits |= DISASSEMBLY;
++		return admits;
++	}
++}
++
++void Encyclopedia::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
++{
++	IUser* user = g_UserManager.GetUserBySocket(socket);
++	if (!user)
++		return;
++	if (!s_Loaded)
++		Load();
++	int type = msg->ReadUInt8();
++	if (type == 2) // a list by its two numbers: none here
++	{
++		int first = msg->ReadUInt16(), second = msg->ReadUInt16();
++		Logger().Info("Encyclopedia: user %d asks for the list %d/%d\n", user->GetID(), first, second);
++		CSendPacket* answer = g_PacketManager.CreatePacket(socket, PacketId::Dictionary);
++		answer->BuildHeader();
++		answer->WriteUInt8(2);
++		answer->WriteUInt16(first);
++		answer->WriteUInt16(second);
++		answer->WriteUInt16(0);
++		socket->Send(answer);
++		return;
++	}
++	if (type != 0)
++	{
++		Logger().Info("Encyclopedia: user %d: request %d isn't answered\n", user->GetID(), type);
++		return;
++	}
++	int kind = msg->ReadUInt8(), id = msg->ReadUInt16();
++	Logger().Info("Encyclopedia: user %d opens %d/%d\n", user->GetID(), kind, id);
++	const Entry& e = s_Entries[id];
++	string where;
++	for (size_t i = 0; i < e.where.size() && i < 6; i++)
++		where += (i ? ", " : "") + e.where[i];
++	if (e.where.size() > 6)
++		where += "...";
++	CSendPacket* answer = g_PacketManager.CreatePacket(socket, PacketId::Dictionary);
++	answer->BuildHeader();
++	answer->WriteUInt8(0);
++	answer->WriteUInt8(kind);
++	answer->WriteUInt16(id);
++	answer->WriteUInt16(1 | 2 | 4); // (8, the stars of the players, is left out: there's nobody else to give any)
++	int ways = e.ways | EVENT; // (the window shows the words under this one)
++	answer->WriteUInt16(ways);
++	if (ways & DECODER)
++		answer->WriteUInt16(0);
++	answer->WriteString(where.empty() ? "Not given anywhere for now" : where);
++	answer->WriteUInt16(Admitted(id));
++	answer->WriteString(where);
++	socket->Send(answer);
++}
+diff --git a/src/manager/encyclopedia.h b/src/manager/encyclopedia.h
+new file mode 100644
+index 0000000..8e56097
+--- /dev/null
++++ b/src/manager/encyclopedia.h
+@@ -0,0 +1,10 @@
++#pragma once
++// Offline build: the game's own Encyclopedia (the lobby's Info button). See encyclopedia.cpp.
++
++class IExtendedSocket;
++class CReceivePacket;
++
++namespace Encyclopedia
++{
++	void OnPacket(CReceivePacket* msg, IExtendedSocket* socket);
 +}
 diff --git a/src/manager/familymanager.cpp b/src/manager/familymanager.cpp
 new file mode 100644
@@ -17447,10 +17690,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..dbd6e40
+index 0000000..8539d3f
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1196 @@
+@@ -0,0 +1,1197 @@
 +#include "roomoptions.h"
 +#include "othermodes.h"
 +#include "room/room.h"
@@ -17955,7 +18198,7 @@ index 0000000..dbd6e40
 +			{ "plugin", o.plugin }, { "recoil", o.recoil }, { "botZombieDamage", o.botZombieDamage }, { "zombieLast", o.zombieLast },
 +			{ "dice", o.dice }, { "diceEvery", o.diceEvery }, { "diceLasts", o.diceLasts }, { "diceLuck", o.diceLuck }, { "diceBots", o.diceBots }, { "diceBan", o.diceBan },
 +			{ "events", o.events }, { "eventLasts", o.eventLasts }, { "eventBan", o.eventBan },
-+			{ "bigHeads", o.bigHeads }, { "economy", o.economy }, { "economyLimit", o.economyLimit }, { "economyRewards", o.economyRewards } };
++			{ "bigHeads", o.bigHeads }, { "economy", o.economy }, { "economyLimit", o.economyLimit }, { "economyRewards", o.economyRewards }, { "economyBuys", o.economyBuys } };
 +	}
 +	void ReadOptions(RoomOptions& o, const json& j, int owner)
 +	{
@@ -18021,6 +18264,7 @@ index 0000000..dbd6e40
 +		o.economy = max(0, min(16000, j.value("economy", o.economy)));
 +		o.economyLimit = max(4000, min(32000, j.value("economyLimit", o.economyLimit)));
 +		o.economyRewards = max(0, min(400, j.value("economyRewards", o.economyRewards)));
++		o.economyBuys = max(0, min(10, j.value("economyBuys", o.economyBuys)));
 +		o.playerHealth = j.value("playerHealth", o.playerHealth);
 +		if (o.playerHealth)
 +			o.playerHealth = max(100, min(1000, o.playerHealth));
@@ -33408,10 +33652,10 @@ index 616959e..afbec63 100644
  }
  
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..951ac8b 100644
+index 13a4ee8..b80a41c 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,150 @@ public:
+@@ -25,6 +25,151 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -33452,6 +33696,7 @@ index 13a4ee8..951ac8b 100644
 +	int eventBan = 0;            // the ones that can't happen, a bit each (dice.inl's DcEvent)
 +	int economy = 0;             // zombie modes: weapons cost money (botassist's zombie_economy.inl), the starting money; 0: off, buying is free
 +	int economyLimit = 16000;    // the most money one can have
++	int economyBuys = 0;         // the weapons one can buy each round (0: no limit)
 +	int economyRewards = 100;    // % of the money for damage, kills, infections and rounds
 +	int playerHealth = 0;        // Studio maps: a human's health at the spawn, 100-1000 (0: the mode's own)
 +	int playerArmor = 0;         // Studio maps: a human's armor at the spawn, 1-1000 (0: the mode's own)
@@ -33562,7 +33807,7 @@ index 13a4ee8..951ac8b 100644
  class CRoom : public IRoom
  {
  public:
-@@ -40,6 +184,7 @@ public:
+@@ -40,6 +185,7 @@ public:
  	bool HasUser(IUser* user);
  	void AddUser(IUser* user);
  	enum RoomTeamNum FindDesirableTeamNum();
@@ -33570,7 +33815,7 @@ index 13a4ee8..951ac8b 100644
  	enum RoomTeamNum GetUserTeam(IUser* user);
  	int GetNumOfReadyRealPlayers();
  	int GetNumOfRealCts();
-@@ -59,7 +204,7 @@ public:
+@@ -59,7 +205,7 @@ public:
  	void OnUserRemoved(IUser* user);
  	void SendRemovedUser(IUser* deletedUser);
  	void UpdateHost(IUser* newHost);
@@ -33579,7 +33824,7 @@ index 13a4ee8..951ac8b 100644
  	void UserGameJoin(IUser* user);
  	void EndGame(bool forcedEnd);
  	bool FindAndUpdateNewHost();
-@@ -91,6 +236,13 @@ public:
+@@ -91,6 +237,13 @@ public:
  
  	int GetID();
  	IUser* GetHostUser();
@@ -33593,7 +33838,7 @@ index 13a4ee8..951ac8b 100644
  	std::vector<IUser*> GetUsers();
  	CRoomSettings* GetSettings();
  	CGameMatch* GetGameMatch();
-@@ -103,11 +255,49 @@ public:
+@@ -103,11 +256,49 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  
@@ -34823,10 +35068,10 @@ index d2a28c1..6d0131c 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..bfa388e 100644
+index b7b0aaa..8210e83 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
-@@ -1,5 +1,81 @@
+@@ -1,5 +1,82 @@
 +#include <chrono>
 +#include <thread>
 +#ifdef _WIN32
@@ -34901,6 +35146,7 @@ index b7b0aaa..bfa388e 100644
 +#endif
 +}
 +#include "manager/honorshop.h"
++#include "manager/encyclopedia.h"
 +#include "manager/seasonpass.h"
 +#include "manager/transfer.h"
 +#include "manager/scenariotx.h"
@@ -34908,7 +35154,7 @@ index b7b0aaa..bfa388e 100644
  #include "manager/packetmanager.h"
  #include "manager/usermanager.h"
  #include "manager/userdatabase.h"
-@@ -11,6 +87,8 @@
+@@ -11,6 +88,8 @@
  #include "manager/dedicatedservermanager.h"
  #include "manager/questmanager.h"
  #include "manager/minigamemanager.h"
@@ -34917,7 +35163,7 @@ index b7b0aaa..bfa388e 100644
  #include "manager/clanmanager.h"
  #include "manager/rankmanager.h"
  #include "manager/voxelmanager.h"
-@@ -21,6 +99,8 @@
+@@ -21,6 +100,8 @@
  #include "common/utils.h"
  
  #include "csvtable.h"
@@ -34926,7 +35172,7 @@ index b7b0aaa..bfa388e 100644
  #include "serverconfig.h"
  #include "servercommands.h"
  #ifdef USE_GUI
-@@ -69,8 +149,8 @@ bool CServerInstance::Init()
+@@ -69,8 +150,8 @@ bool CServerInstance::Init()
  		return false;
  	}
  
@@ -34937,7 +35183,7 @@ index b7b0aaa..bfa388e 100644
  	g_pGameModeListTable = new CCSVTable("Data/GameModeList.csv", rapidcsv::LabelParams(0, 0), rapidcsv::SeparatorParams(), rapidcsv::ConverterParams(true), rapidcsv::LineReaderParams());
  
  	if (!Manager().InitAll() ||
-@@ -100,13 +180,32 @@ bool CServerInstance::Init()
+@@ -100,13 +181,32 @@ bool CServerInstance::Init()
  		return false;
  	}
  
@@ -34971,7 +35217,7 @@ index b7b0aaa..bfa388e 100644
  
  	m_bIsServerActive = true;
  
-@@ -164,8 +263,16 @@ bool CServerInstance::OnTCPConnectionCreated(IExtendedSocket* socket)
+@@ -164,8 +264,16 @@ bool CServerInstance::OnTCPConnectionCreated(IExtendedSocket* socket)
  	return true;
  }
  
@@ -34988,7 +35234,7 @@ index b7b0aaa..bfa388e 100644
  	int bytesSent = socket->GetBytesSent();
  	int bytesReceived = socket->GetBytesReceived();
  	int sock = (int)socket->GetSocket();
-@@ -222,11 +329,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -222,11 +330,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  	int type = buf.readUInt8();
  
  	IUser* user = g_UserManager.GetUserById(userID);
@@ -35000,7 +35246,7 @@ index b7b0aaa..bfa388e 100644
  
  	if (type == 0)
  	{
-@@ -238,7 +340,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -238,7 +341,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  
  		Logger().Info("OnUDPMessage(0) - userID: %d, portID: %d, localAddr: %d (%s), localPort: %d, tries: %d\n", userID, portID, localAddr, localIpAddress.c_str(), localPort, tries);
  
@@ -35012,7 +35258,7 @@ index b7b0aaa..bfa388e 100644
  		{
  			Logger().Warn("UpdateHolepunch Failed: %d, %d, %d\n", portID, localPort, port);
  		}
-@@ -249,13 +354,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -249,13 +355,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  		replyBuffer.writeUInt8(1);
  		m_UDPServer.SendTo(replyBuffer);
  	}
@@ -35029,7 +35275,7 @@ index b7b0aaa..bfa388e 100644
  	}
  }
  
-@@ -305,7 +412,13 @@ void* ReadConsoleThread(void*)
+@@ -305,7 +413,13 @@ void* ReadConsoleThread(void*)
  	while (g_pServerInstance->IsServerActive())
  	{
  		string cmd;
@@ -35044,7 +35290,7 @@ index b7b0aaa..bfa388e 100644
  
  		// TODO: ignore empty line?
  
-@@ -334,23 +447,54 @@ bool CServerInstance::IsServerActive()
+@@ -334,23 +448,54 @@ bool CServerInstance::IsServerActive()
  /**
   * Processes server events from the queue
   */
@@ -35105,7 +35351,7 @@ index b7b0aaa..bfa388e 100644
  	switch (msg->GetID())
  	{
  	case PacketId::Version:
-@@ -362,6 +506,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -362,6 +507,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Login:
  		g_UserManager.OnLoginPacket(msg, s);
  		break;
@@ -35115,7 +35361,7 @@ index b7b0aaa..bfa388e 100644
  	case PacketId::RequestServerList:
  		g_ChannelManager.OnChannelListPacket(s);
  		break;
-@@ -374,6 +521,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -374,6 +522,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Room:
  		g_ChannelManager.OnRoomRequest(msg, s);
  		break;
@@ -35125,7 +35371,7 @@ index b7b0aaa..bfa388e 100644
  	case PacketId::Shop:
  		g_ShopManager.OnShopPacket(msg, s);
  		break;
-@@ -399,6 +549,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -399,6 +550,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		g_MiniGameManager.OnPacket(msg, s);
  		break;
  	case PacketId::MileageBingo:
@@ -35139,7 +35385,7 @@ index b7b0aaa..bfa388e 100644
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
-@@ -414,6 +571,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -414,6 +572,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		break;
  	case PacketId::Hack:
  		break;
@@ -35151,7 +35397,7 @@ index b7b0aaa..bfa388e 100644
  	case PacketId::Report:
  		g_UserManager.OnReportPacket(msg, s);
  		break;
-@@ -432,6 +594,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -432,6 +595,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Messenger:
  		g_UserManager.OnMessengerPacket(msg, s);
  		break;
@@ -35162,10 +35408,13 @@ index b7b0aaa..bfa388e 100644
  	case PacketId::UserSurvey:
  		g_UserManager.OnUserSurveyPacket(msg, s);
  		break;
-@@ -450,6 +616,12 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -450,6 +617,15 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Voxel:
  		g_VoxelManager.OnPacket(msg, s);
  		break;
++	case PacketId::Dictionary: // offline build: the Encyclopedia (encyclopedia.h)
++		Encyclopedia::OnPacket(msg, s);
++		break;
 +	case PacketId::HonorShop: // offline build: the Achievement Shop (honorshop.h)
 +		AchievementShop::OnPacket(msg, s);
 +		break;
@@ -35175,7 +35424,7 @@ index b7b0aaa..bfa388e 100644
  	case PacketId::ClassMod:
  		g_UserManager.OnClassModPacket(msg, s);
  		break;
-@@ -463,6 +635,7 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -463,6 +639,7 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  
  void CServerInstance::OnSecondTick()
  {

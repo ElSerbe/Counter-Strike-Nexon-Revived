@@ -15,6 +15,7 @@
 static const DWORD MP_ADD_ACCOUNT = 0x114b0560, MP_ZE_GET_MONEY = 0x114b76d0, MP_ZE_SET_MONEY = 0x114cce40;
 static const int ZE_DAMAGE_STEP = 250, ZE_DAMAGE_PAY = 50, ZE_KILL = 500, ZE_ASSIST = 200, ZE_INFECT = 700, ZE_WIN = 2500, ZE_LOSE = 1200;
 static const float ZE_ASSIST_PART = 0.2f;
+static const int ZE_WEAPON_PRICE = 400; // (economyBuys counts what costs this or more: weapons and armour, not ammunition nor grenades)
 static const int ZE_PURCHASE_MAX = 30000; // (a bigger "purchase" is the game emptying the account before a new life)
 
 struct ZeWallet
@@ -25,6 +26,7 @@ struct ZeWallet
     void* lastHit = nullptr; // the zombie that hit it last, and when
     float lastHitAt = -100;
     int earned = 0; // since it was last told
+    int bought = 0; // this round
     std::vector<std::pair<void*, float>> hurt; // a zombie: who has damaged it in this life, and how much
 };
 static std::unordered_map<void*, ZeWallet> g_zeWallets; // by edict
@@ -57,7 +59,16 @@ static ZeWallet& ZeWalletOf(void* e)
 }
 
 // classic_economy.inl: where a bot's money is
-static int* ZeMoney(void* e) { return ZeOn() ? &ZeWalletOf(e).money : nullptr; }
+static bool ZeSpent(const ZeWallet& w) { return g_roomOpts.economyBuys > 0 && w.bought >= g_roomOpts.economyBuys; } // no more purchases this round
+
+static int* ZeMoney(void* e)
+{
+    static int none;
+    if (!ZeOn())
+        return nullptr;
+    ZeWallet& w = ZeWalletOf(e);
+    return ZeSpent(w) ? &(none = 0) : &w.money;
+}
 
 static int WbGroupHeld(void* e); // weapon_balance.inl: type * 10 + 1 for slow guns, 0 when it isn't known
 static int ZeKillPay(void* by)
@@ -90,6 +101,14 @@ static void* ZeEdictOf(void* player)
     return pev && Readable(pev + EV_CONTAINING_ENTITY, 4) ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
 }
 
+// (the game sees no money until the next round: every way to buy ends there)
+static void ZeBought(void* e, ZeWallet& w)
+{
+    w.bought++;
+    if (ZeSpent(w) && !(F<int>(Vars(e), EV_FLAGS) & FL_FAKECLIENT))
+        ChatTell(e, "Economy: that was your last purchase this round. Your $" + std::to_string(w.money) + " are back in the next one.");
+}
+
 static void __fastcall HookedZeAdd(void* player, void* edx, int amount, int silent)
 {
     __try
@@ -99,6 +118,8 @@ static void __fastcall HookedZeAdd(void* player, void* edx, int amount, int sile
             {
                 ZeWallet& w = ZeWalletOf(e);
                 w.money = (std::max)(0, w.money + amount);
+                if (-amount >= ZE_WEAPON_PRICE)
+                    ZeBought(e, w);
                 static int reports = 0;
                 if (reports++ < 60)
                     Log("zombie economy: '%s' pays $%d, $%d left", String(F<int>(Vars(e), EV_NETNAME)), -amount, w.money);
@@ -181,7 +202,7 @@ static void ZeRoundEnd(int winner)
         if (!(F<int>(Vars(e), EV_FLAGS) & FL_FAKECLIENT))
             ChatTell(e, "Economy: you earned $" + std::to_string(w.earned) + " this round. You have $" + std::to_string(w.money) +
                 (w.money >= g_roomOpts.economyLimit ? " (the limit)." : "."));
-        w.earned = 0;
+        w.earned = 0, w.bought = 0;
     });
 }
 
@@ -224,7 +245,8 @@ static void ZeFrame()
         ZeWallet& w = ZeWalletOf(e);
         if (fresh && !(F<int>(Vars(e), EV_FLAGS) & FL_FAKECLIENT))
             ChatTell(e, "Economy: weapons cost money in this room. You start with $" + std::to_string(w.money) +
-                ": damage, kills, infections and rounds pay.");
+                ": damage, kills, infections and rounds pay." +
+                (g_roomOpts.economyBuys ? " You can buy " + std::to_string(g_roomOpts.economyBuys) + " a round." : ""));
         bool zombie = HoZombie(e), alive = Alive(e);
         if (w.alive && !w.zombie && (zombie || !alive) && w.lastHit && now - w.lastHitAt < 1.5f && now >= w.lastHitAt &&
             g_zeWallets.count(w.lastHit))
@@ -236,8 +258,9 @@ static void ZeFrame()
         if (!w.hurt.empty() && (!alive || !zombie || !w.alive))
             w.hurt.clear();
         w.zombie = zombie, w.alive = alive;
-        if (get(p) != w.money)
-            set(p, w.money);
+        int shown = ZeSpent(w) ? 0 : w.money;
+        if (get(p) != shown)
+            set(p, shown);
     });
 }
 
