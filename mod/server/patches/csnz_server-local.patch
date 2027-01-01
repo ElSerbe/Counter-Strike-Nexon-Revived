@@ -776,14 +776,16 @@ index 0000000..4294fdc
 +	virtual int UnlockedDifficulty(IUser* user) = 0;
 +};
 diff --git a/src/interface/net/iextendedsocket.h b/src/interface/net/iextendedsocket.h
-index 6768f4e..f62cd69 100644
+index 6768f4e..ce19019 100644
 --- a/src/interface/net/iextendedsocket.h
 +++ b/src/interface/net/iextendedsocket.h
-@@ -42,6 +42,7 @@ public:
+@@ -42,6 +42,9 @@ public:
  	virtual void SetMsg(CReceivePacket* msg) = 0;
  	virtual CReceivePacket* GetMsg() = 0;
  	virtual int GetReadResult() = 0;
 +	virtual bool WouldBlock() = 0;
++	virtual int FlushUnsent() = 0;
++	virtual bool HasUnsent() = 0;
  	virtual int GetBytesReceived() = 0;
  	virtual int GetBytesSent() = 0;
  	virtual std::vector<CSendPacket*>& GetPacketsToSend() = 0;
@@ -30284,7 +30286,7 @@ index ee6c781..01ba6f8 100644
 +	target_compile_options(net PRIVATE -include cstdint)
 +endif()
 diff --git a/src/net/extendedsocket.cpp b/src/net/extendedsocket.cpp
-index b380300..735c534 100644
+index b380300..39e02e5 100644
 --- a/src/net/extendedsocket.cpp
 +++ b/src/net/extendedsocket.cpp
 @@ -35,6 +35,7 @@ CExtendedSocket::CExtendedSocket(SOCKET socket, unsigned int id)
@@ -30323,7 +30325,94 @@ index b380300..735c534 100644
  	vector<unsigned char> packetDataBuf;
  	int recvResult = 0;
  
-@@ -420,7 +434,9 @@ int CExtendedSocket::Send(CSendPacket* msg, bool ignoreQueue)
+@@ -339,6 +353,14 @@ int CExtendedSocket::Send(vector<unsigned char>& buffer, bool serverHelloMsg)
+ 	auto rawBuffer = buffer;
+ #endif
+ 
++	if (FlushUnsent() == SOCKET_ERROR)
++		return SOCKET_ERROR;
++	if (HasUnsent())
++	{
++		WSASetLastError(WSAEWOULDBLOCK); // (the one before this isn't out yet)
++		return SOCKET_ERROR;
++	}
++
+ 	if (m_bCryptOutput)
+ 	{
+ 		int encLen = 0;
+@@ -366,13 +388,38 @@ int CExtendedSocket::Send(vector<unsigned char>& buffer, bool serverHelloMsg)
+ 
+ 	int bytesSent = 0;
+ 
++	// offline build: what doesn't fit in the connection now waits here as it is, already encrypted. It was encrypted again at the
++	// next try, or sent again from its beginning: the game on the other side read nonsense and was thrown out
++	if (!m_pSSL || m_bCryptOutput)
++	{
++		m_Unsent.insert(m_Unsent.end(), buffer.begin(), buffer.end());
++		return FlushUnsent() == SOCKET_ERROR ? SOCKET_ERROR : (int)buffer.size();
++	}
++
+ 	do
+ 	{
+ 		if (m_pSSL && !m_bCryptOutput)
+ 		{
++			// offline build: to somebody whose encryption isn't agreed yet this went round and round until they answered, and with it
++			// the whole server, everybody's game included: for ever if they never did. It stays in the queue till then
++			if (!m_nPacketSentSize && !wolfSSL_is_init_finished(m_pSSL))
++			{
++				WSASetLastError(WSAEWOULDBLOCK);
++				return SOCKET_ERROR;
++			}
++
+ 			int err;
++			int waits = 0;
+ 			do
+ 			{
++				if (waits++)
++					SleepMS(1);
++				if (waits > 10000) // ten seconds without room for more: this connection is dead
++				{
++					Logger().Warn("CExtendedSocket::Send(%s): nothing more could be sent to client %d for 10 s\n", GetIP().c_str(), m_nID);
++					WSASetLastError(WSAETIMEDOUT);
++					return SOCKET_ERROR;
++				}
+ 				bytesSent = wolfSSL_send(m_pSSL, (const char*)&buffer[m_nPacketSentSize], buffer.size() - m_nPacketSentSize, 0);
+ 				err = wolfSSL_get_error(m_pSSL, bytesSent);
+ 			} while (err == WOLFSSL_ERROR_WANT_READ || err == WOLFSSL_ERROR_WANT_WRITE);
+@@ -397,6 +444,32 @@ int CExtendedSocket::Send(vector<unsigned char>& buffer, bool serverHelloMsg)
+ 	return m_nPacketSentSize;
+ }
+ 
++/**
++ * Sends what is left of the packets before, as much as fits
++ * @return 0, SOCKET_ERROR when the connection is broken
++ */
++int CExtendedSocket::FlushUnsent()
++{
++	while (m_Unsent.size())
++	{
++		int sent = send(m_Socket, (const char*)m_Unsent.data(), (int)m_Unsent.size(), 0);
++		if (sent <= 0)
++			return sent < 0 && GetNetworkError() == WSAEWOULDBLOCK ? 0 : SOCKET_ERROR;
++
++		m_Unsent.erase(m_Unsent.begin(), m_Unsent.begin() + sent);
++		m_nBytesSent += sent;
++		if (m_nBytesSent < 0)
++			m_nBytesSent = 0;
++	}
++
++	return 0;
++}
++
++bool CExtendedSocket::HasUnsent()
++{
++	return !m_Unsent.empty();
++}
++
+ /**
+  * Sends packet
+  * @param msg
+@@ -420,7 +493,9 @@ int CExtendedSocket::Send(CSendPacket* msg, bool ignoreQueue)
  		if (result > 0 && msg->m_nPacketID == 7 && !m_bCryptOutput)
  			SetCryptOutput(true);
  
@@ -30335,7 +30424,7 @@ index b380300..735c534 100644
  	}
  
 diff --git a/src/net/tcpserver.cpp b/src/net/tcpserver.cpp
-index d35947b..f95b312 100644
+index d35947b..72b85bf 100644
 --- a/src/net/tcpserver.cpp
 +++ b/src/net/tcpserver.cpp
 @@ -175,7 +175,23 @@ void CTCPServer::Stop()
@@ -30353,7 +30442,7 @@ index d35947b..f95b312 100644
 +	for (auto& fd : fds)
 +	{
 +		IExtendedSocket* socket = fd.fd != m_Socket ? GetExSocketBySocket(fd.fd) : NULL;
-+		fd.events = POLLRDNORM | (socket && socket->GetPacketsToSend().size() ? POLLWRNORM : 0);
++		fd.events = POLLRDNORM | (socket && (socket->GetPacketsToSend().size() || socket->HasUnsent()) ? POLLWRNORM : 0);
 +		fd.revents = 0;
 +	}
 +	if (m_pCriticalSection)
@@ -30386,7 +30475,18 @@ index d35947b..f95b312 100644
  				int readResult = socket->GetReadResult();
  				if (readResult == 0)
  				{
-@@ -330,7 +355,7 @@ void CTCPServer::InitSSLContext()
+@@ -281,7 +306,9 @@ void CTCPServer::Listen()
+ 			if (!socket)
+ 				continue;
+ 
+-			if (socket->GetPacketsToSend().size())
++			if (socket->HasUnsent() && socket->FlushUnsent() == SOCKET_ERROR)
++				it->revents |= POLLERR;
++			else if (socket->GetPacketsToSend().size() && !socket->HasUnsent())
+ 			{
+ 				CSendPacket* msg = socket->GetPacketsToSend().at(0);
+ 				int sendResult = socket->Send(msg, true);
+@@ -330,7 +357,7 @@ void CTCPServer::InitSSLContext()
  		return;
  
  	// Create and initialize WOLFSSL_CTX
@@ -30395,7 +30495,7 @@ index d35947b..f95b312 100644
  	if (m_pCTX == NULL)
  	{
  		Logger().Error("wolfSSL_CTX_new() failed to create WOLFSSL_CTX. Continuing without SSL...\n", m_nResult, WSAGetLastErrorString());
-@@ -405,13 +430,8 @@ IExtendedSocket* CTCPServer::Accept(unsigned int id)
+@@ -405,13 +432,8 @@ IExtendedSocket* CTCPServer::Accept(unsigned int id)
  		// Attach wolfSSL to the socket
  		wolfSSL_set_fd(newSSL, clientSocket);
  
@@ -30844,7 +30944,7 @@ index 2321d64..1d28053 100644
  	}
  
 diff --git a/src/public/net/extendedsocket.h b/src/public/net/extendedsocket.h
-index 4c688f4..c1e0b2a 100644
+index 4c688f4..9f8f38c 100644
 --- a/src/public/net/extendedsocket.h
 +++ b/src/public/net/extendedsocket.h
 @@ -11,6 +11,9 @@ struct GuestData_s
@@ -30857,18 +30957,21 @@ index 4c688f4..c1e0b2a 100644
  };
  
  class CSendPacket;
-@@ -53,6 +56,7 @@ public:
+@@ -53,6 +56,9 @@ public:
  	void SetMsg(CReceivePacket* msg);
  	CReceivePacket* GetMsg();
  	int GetReadResult();
 +	bool WouldBlock() { return m_bWouldBlock; }
++	int FlushUnsent();
++	bool HasUnsent();
  	int GetBytesReceived();
  	int GetBytesSent();
  	std::vector<CSendPacket*>& GetPacketsToSend();
-@@ -87,4 +91,5 @@ private:
+@@ -87,4 +93,6 @@ private:
  	unsigned char m_pCryptKey[64];
  	unsigned char m_pCryptIV[64];
  	WOLFSSL* m_pSSL;
++	std::vector<unsigned char> m_Unsent; // encrypted, still to go out
 +	bool m_bWouldBlock; // last read hit WOLFSSL_ERROR_WANT_READ/WRITE (non-blocking SSL, retry on next poll)
  };
 diff --git a/src/room/botnames.h b/src/room/botnames.h
@@ -34254,7 +34357,7 @@ index d2a28c1..6d0131c 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..ee260f4 100644
+index b7b0aaa..bfa388e 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
 @@ -1,5 +1,81 @@
@@ -34475,7 +34578,7 @@ index b7b0aaa..ee260f4 100644
  
  		// TODO: ignore empty line?
  
-@@ -334,23 +447,48 @@ bool CServerInstance::IsServerActive()
+@@ -334,23 +447,54 @@ bool CServerInstance::IsServerActive()
  /**
   * Processes server events from the queue
   */
@@ -34498,6 +34601,7 @@ index b7b0aaa..ee260f4 100644
 +		// offline build: an error in one packet's code (a table without the column it asks for...) is noted, and the server goes
 +		// on: it used to close, and everybody's game with it
 +		g_iPacketInHand = -1;
++		const auto began = std::chrono::steady_clock::now();
 +		try
 +		{
 +			if (ev)
@@ -34511,6 +34615,11 @@ index b7b0aaa..ee260f4 100644
 +		{
 +			Logger().Error("an error stopped the work half way (packet %d)\n", g_iPacketInHand);
 +		}
++
++		// (everybody connected waits meanwhile, guests too: for the reports of a game that stays "reading game info", #446)
++		const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
++		if (took > 2.0)
++			Logger().Warn("The server was busy for %.1f s with one thing (packet %d): everybody connected waited\n", took, g_iPacketInHand);
  
 -		ev = g_Events.GetNextEvent();
 +		g_ServerCriticalSection.Leave();
@@ -34530,7 +34639,7 @@ index b7b0aaa..ee260f4 100644
  	switch (msg->GetID())
  	{
  	case PacketId::Version:
-@@ -362,6 +500,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -362,6 +506,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Login:
  		g_UserManager.OnLoginPacket(msg, s);
  		break;
@@ -34540,7 +34649,7 @@ index b7b0aaa..ee260f4 100644
  	case PacketId::RequestServerList:
  		g_ChannelManager.OnChannelListPacket(s);
  		break;
-@@ -374,6 +515,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -374,6 +521,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Room:
  		g_ChannelManager.OnRoomRequest(msg, s);
  		break;
@@ -34550,7 +34659,7 @@ index b7b0aaa..ee260f4 100644
  	case PacketId::Shop:
  		g_ShopManager.OnShopPacket(msg, s);
  		break;
-@@ -399,6 +543,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -399,6 +549,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		g_MiniGameManager.OnPacket(msg, s);
  		break;
  	case PacketId::MileageBingo:
@@ -34564,7 +34673,7 @@ index b7b0aaa..ee260f4 100644
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
-@@ -414,6 +565,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -414,6 +571,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		break;
  	case PacketId::Hack:
  		break;
@@ -34576,7 +34685,7 @@ index b7b0aaa..ee260f4 100644
  	case PacketId::Report:
  		g_UserManager.OnReportPacket(msg, s);
  		break;
-@@ -432,6 +588,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -432,6 +594,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Messenger:
  		g_UserManager.OnMessengerPacket(msg, s);
  		break;
@@ -34587,7 +34696,7 @@ index b7b0aaa..ee260f4 100644
  	case PacketId::UserSurvey:
  		g_UserManager.OnUserSurveyPacket(msg, s);
  		break;
-@@ -450,6 +610,12 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -450,6 +616,12 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Voxel:
  		g_VoxelManager.OnPacket(msg, s);
  		break;
@@ -34600,7 +34709,7 @@ index b7b0aaa..ee260f4 100644
  	case PacketId::ClassMod:
  		g_UserManager.OnClassModPacket(msg, s);
  		break;
-@@ -463,6 +629,7 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -463,6 +635,7 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  
  void CServerInstance::OnSecondTick()
  {

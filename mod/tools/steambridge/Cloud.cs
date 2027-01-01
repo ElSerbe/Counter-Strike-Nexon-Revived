@@ -694,7 +694,9 @@ namespace SteamBridge
                     l.LastMatchIn = l.LastRecv;
                     l.QuietLogged = false;
                 }
-                if (kind == 1)
+                // (4, their "still here", is answered too: a PC that didn't want the link itself sent nothing back, and the other one
+                // took it for dead every 30 seconds and opened it again, with two messages of the online lobby each time, #446)
+                if (kind == 1 || kind == 4)
                     SendDirect(l, 2, null, 0, src);
                 else if (kind == 5 && n == 19) // (versions before 2.0.4 don't answer these)
                 {
