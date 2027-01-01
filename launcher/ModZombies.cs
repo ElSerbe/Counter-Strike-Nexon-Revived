@@ -193,10 +193,22 @@ namespace CsnzLauncher
                 int stand = Array.IndexOf(mine, "ref_aim_knife"), low = Array.IndexOf(mine, "crouch_aim_knife");
                 if (stand < 0)
                     throw new Exception("its model isn't a player's: it has no ref_aim_knife");
-                int at = I(d, 168);
-                var o = new byte[((d.Length + 3) & ~3) + order.Length * PoseSize];
-                Buffer.BlockCopy(d, 0, o, 0, d.Length);
-                int to = (d.Length + 3) & ~3;
+                // before the pictures: the game drops what a model has from their first pixel on once they're on the graphics card
+                // (at the end, its poses were all zeros and nobody saw the body, 2027-01-01)
+                int at = I(d, 168), textures = I(d, 180), table = I(d, 184), cut = d.Length;
+                for (int i = 0; i < textures; i++)
+                    cut = Math.Min(cut, I(d, table + 80 * i + 76));
+                if (textures > 0 && I(d, 188) > 244)
+                    cut = Math.Min(cut, I(d, 188));
+                int to = (cut + 3) & ~3, more = to - cut + order.Length * PoseSize;
+                more = (more + 15) & ~15;
+                var o = new byte[d.Length + more];
+                Buffer.BlockCopy(d, 0, o, 0, cut);
+                Buffer.BlockCopy(d, cut, o, cut + more, d.Length - cut);
+                for (int i = 0; i < textures; i++)
+                    BitConverter.GetBytes(I(d, table + 80 * i + 76) + more).CopyTo(o, table + 80 * i + 76);
+                if (textures > 0)
+                    BitConverter.GetBytes(cut + more).CopyTo(o, 188);
                 for (int i = 0; i < order.Length; i++)
                 {
                     int k = Array.IndexOf(mine, order[i]);

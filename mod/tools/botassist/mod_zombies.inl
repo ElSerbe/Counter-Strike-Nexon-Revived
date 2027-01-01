@@ -144,17 +144,28 @@ static int MzWorn(const ClPlayer& p, unsigned char* pl)
 // its claws: in place of the class's while they're in hand (the game puts its own each time they're drawn)
 static void MzHands(void* e, const ClPlayer& p, unsigned char* pl)
 {
+    if (g_mzFiles.empty())
+        return;
     int def = MzWorn(p, pl);
     auto f = def < 0 ? g_mzFiles.end() : g_mzFiles.find(g_clDefs[def].id);
-    if (f == g_mzFiles.end() || f->second.claws.empty())
-        return;
     unsigned char* w = ItemHandle(pl + PLAYER_ACTIVE_ITEM);
     unsigned char* pev = w && Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
     const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
     const char* now = String(F<int>(Vars(e), CW_EV_VIEWMODEL));
     if (!cls || strcmp(cls, "weapon_knife") || !now || !*now)
         return;
-    auto c = f->second.claws.find(MzLower(now));
-    if (c != f->second.claws.end())
-        CgSetModel(Vars(e), CW_EV_VIEWMODEL, c->second);
+    std::string own = MzLower(now), base = own; // (base: the class's, also when the ones in hand are another look's: changed with /looks)
+    if (own.find("csnzmods/") != std::string::npos)
+        for (auto& look : g_mzFiles)
+            for (auto& kv : look.second.claws)
+                if (!_stricmp(kv.second.c_str(), now))
+                    base = kv.first;
+    if (f != g_mzFiles.end())
+    {
+        auto c = f->second.claws.find(base);
+        if (c != f->second.claws.end())
+            base = c->second;
+    }
+    if (_stricmp(base.c_str(), now))
+        CgSetModel(Vars(e), CW_EV_VIEWMODEL, base);
 }
