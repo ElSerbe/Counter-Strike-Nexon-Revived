@@ -12,7 +12,7 @@
 // traced here. The format is in mods/README.md. custom_guns.inl decides when one is fired.
 // Untested in game (2026-12-19).
 static void CgHookFlame(); // custom_guns_client.inl
-enum { CS_NONE, CS_PROJECTILE, CS_BEAM, CS_FLAME, CS_PULSE };
+enum { CS_NONE, CS_PROJECTILE, CS_BEAM, CS_FLAME, CS_PULSE, CS_SLASH };
 static const int CS_OBJECTS_MAX = 96, CS_COUNT_MAX = 16, CS_SPLIT_MAX = 12;
 static bool g_cgOwnDamage = false; // a script's or a pet's own damage: it doesn't set a gun's rules off
 
@@ -32,7 +32,7 @@ struct CsShot
     float explosion = -1, push = 0, up = 0, burnDamage = 0, burnSeconds = 0, slowSpeed = 0, slowSeconds = 0;
     int color[3] = { 255, 60, 40 };
     bool visible = true, trail = false;
-    std::vector<std::string> sounds, explodeSounds, bounceSounds, animations;
+    std::vector<std::string> sounds, explodeSounds, bounceSounds, animations, hitSounds, wallSounds; // (the last two: a slash's)
     int splitCount = 0;
     std::shared_ptr<CsShot> split;
     std::vector<int> anims; // the view model's, for this map
@@ -187,14 +187,15 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->of = id;
     std::string type = j->str("type", "projectile");
     s->type = !_stricmp(type.c_str(), "projectile") ? CS_PROJECTILE : !_stricmp(type.c_str(), "beam") ? CS_BEAM
-              : !_stricmp(type.c_str(), "flame") ? CS_FLAME : !_stricmp(type.c_str(), "burst") ? CS_PULSE : CS_NONE;
+              : !_stricmp(type.c_str(), "flame") ? CS_FLAME : !_stricmp(type.c_str(), "burst") ? CS_PULSE : !_stricmp(type.c_str(), "slash") ? CS_SLASH : CS_NONE;
     if (s->type == CS_NONE)
     {
-        Log("custom shots: '%s': type \"%s\" (projectile, beam, flame or burst): left out", id.c_str(), type.c_str());
+        Log("custom shots: '%s': type \"%s\" (projectile, beam, flame, burst or slash): left out", id.c_str(), type.c_str());
         return nullptr;
     }
+    const bool slash = s->type == CS_SLASH; // a knife's blow (Discord, 2026-12-31: a pistol with a bayonet)
     bool flame = s->type == CS_FLAME, beam = s->type == CS_BEAM;
-    s->damage = CsNum(*j, "damage", flame ? 8.0f : beam ? 30.0f : 80.0f, 0, 20000);
+    s->damage = CsNum(*j, "damage", flame ? 8.0f : beam ? 30.0f : slash ? 65.0f : 80.0f, 0, 20000);
     s->zombieDamage = CsNum(*j, "zombieDamage", -1, -1, 20000);
     s->balancedDamage = CsNum(*j, "balancedDamage", -1, -1, 20000);
     s->scenarioDamage = CsNum(*j, "scenarioDamage", -1, -1, 20000);
@@ -242,19 +243,19 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->rainSeconds = CsNum(*j, "rainSeconds", 0, 0, 60);
     s->rainEvery = CsNum(*j, "rainEvery", 1, 0.1f, 30);
     s->rainGrow = CsNum(*j, "rainGrow", 0, 0, 2);
-    s->radius = CsNum(*j, "radius", beam || flame ? 0.0f : 150.0f, 0, 800);
+    s->radius = CsNum(*j, "radius", beam || flame || slash ? 0.0f : 150.0f, 0, 800);
     s->rate = CsNum(*j, "rate", flame ? 0.1f : 0.5f, 0.05f, 30);
-    s->spread = CsNum(*j, "spread", flame ? 15.0f : 0.0f, 0, 60);
-    s->kick = CsNum(*j, "kick", flame ? 0.0f : 1.5f, 0, 30);
-    s->range = CsNum(*j, "range", flame ? 350.0f : 8192.0f, 16, 8192);
-    s->ammo = (int)CsNum(*j, "ammo", 1, 0, 250);
+    s->spread = CsNum(*j, "spread", flame ? 15.0f : slash ? 30.0f : 0.0f, 0, slash ? 90.0f : 60.0f);
+    s->kick = CsNum(*j, "kick", flame || slash ? 0.0f : 1.5f, 0, 30);
+    s->range = CsNum(*j, "range", flame ? 350.0f : slash ? 70.0f : 8192.0f, 16, slash ? 300.0f : 8192.0f);
+    s->ammo = (int)CsNum(*j, "ammo", slash ? 0.0f : 1.0f, 0, 250);
     s->muzzle = flame ? (int)CsNum(*j, "muzzle", 1, 1, 4) - 1 : 0;
     if (s->muzzle)
         CgHookFlame();
     s->count = (int)CsNum(*j, "count", 1, 1, (float)CS_COUNT_MAX);
     s->pierce = (int)CsNum(*j, "pierce", 0, 0, 10);
     s->automatic = CsFlag(*j, "automatic", true);
-    s->model = j->str("model", flame ? "sprites/flame_puff01.spr" : beam || s->type == CS_PULSE ? "" : "models/w_hegrenade.mdl");
+    s->model = j->str("model", flame ? "sprites/flame_puff01.spr" : beam || slash || s->type == CS_PULSE ? "" : "models/w_hegrenade.mdl");
     s->speed = CsNum(*j, "speed", 1000, 0, 4000);
     s->lift = CsNum(*j, "lift", 0, -1000, 1000);
     s->gravity = CsNum(*j, "gravity", 0, -2, 4);
@@ -328,6 +329,17 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->endSounds = CwStrings(j->get("endSounds"));
     s->explodeSounds = CwStrings(j->get("explodeSounds"));
     s->bounceSounds = CwStrings(j->get("bounceSounds"));
+    if (slash)
+    {
+        s->hitSounds = CwStrings(j->get("hitSounds"));
+        s->wallSounds = CwStrings(j->get("wallSounds"));
+        if (s->hitSounds.empty())
+            s->hitSounds = { "weapons/knife_hit1.wav", "weapons/knife_hit2.wav", "weapons/knife_hit3.wav" };
+        if (s->wallSounds.empty())
+            s->wallSounds = { "weapons/knife_hitwall1.wav" };
+        if (s->sounds.empty())
+            s->sounds = { "weapons/knife_slash1.wav", "weapons/knife_slash2.wav" };
+    }
     s->animations = CwStrings(j->get("animations"));
     if (const Jv* c = j->get("split"))
         if (c->t == Jv::OBJ && depth < 2)
@@ -387,7 +399,7 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
                 name->clear();
             }
         s->hitFrames = !s->hitSprite.empty() && GameFileRead(s->hitSprite.c_str(), head) && head.size() > 32 ? (std::max)(1, *(const int*)(head.data() + 28)) : 1;
-        for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds, &s->fullSounds })
+        for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds, &s->fullSounds, &s->hitSounds, &s->wallSounds })
             for (size_t k = 0; k < list->size();)
                 if (GameFileExists(("sound/" + (*list)[k]).c_str()))
                     k++;
@@ -417,7 +429,7 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
             model(CwIntern(*name));
     if (!s->hitSprite.empty())
         s->hitIndex = model(CwIntern(s->hitSprite));
-    for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds, &s->fullSounds })
+    for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds, &s->fullSounds, &s->hitSounds, &s->wallSounds })
         for (auto& x : *list)
             sound(CwIntern(x));
     if (s->split && !CsPrecache(s->split.get(), id, model, sound, check))
@@ -699,6 +711,43 @@ static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, b
         }
 }
 
+// a knife's blow: everyone within `range` and `spread` degrees of the view, in sight; else what's in front, a crate or a wall
+static void CsSlash(void* owner, const CsShot& s, V3 from, V3 dir)
+{
+    const float cone = cosf((std::max)(5.0f, s.spread) / RAD);
+    std::vector<void*> cut;
+    ForEntitiesNear(from, s.range + 40, [&](void* e) { // (measured to the nearest of them, not to their middle)
+        if (e == owner || !PrivateOf(e) || !SfEnemy(e, owner))
+            return;
+        V3 to = Center(e) - from;
+        float d = Len(to), half = (std::max)(16.0f, (F<V3>(Vars(e), EV_ABSMAX).x - F<V3>(Vars(e), EV_ABSMIN).x) * 0.5f);
+        if (d - half > s.range || (d > half + 8 && (to.x * dir.x + to.y * dir.y + to.z * dir.z) / d < cone))
+            return;
+        TraceResult t;
+        Trace(from, Center(e), owner, 1, t); // (only the walls)
+        if (t.flFraction >= 1 || t.pHit == e)
+            cut.push_back(e);
+    });
+    TraceResult tr;
+    Trace(from, from + dir * s.range, owner, 0, tr);
+    void* hit = tr.flFraction < 1 ? tr.pHit : nullptr;
+    if (hit && std::find(cut.begin(), cut.end(), hit) == cut.end() && PrivateOf(hit) && F<float>(Vars(hit), EV_TAKEDAMAGE) != 0)
+        cut.push_back(hit);
+    for (void* e : cut)
+        if (*(int*)e == 0 && PrivateOf(e)) // (the one before may have taken it away)
+        {
+            CsTouch(owner, e, s, from);
+            CsHurt(owner, e, s);
+        }
+    if (!cut.empty())
+        CsBoomSound(from + dir * 20.0f, s.hitSounds);
+    else if (hit)
+    {
+        CsBoomSound(Vec(tr.vecEndPos), s.wallSounds);
+        CsWallMark(s, Vec(tr.vecEndPos), dir, hit);
+    }
+}
+
 static void VsOwnShot(void* owner, float degrees); // crosshair_spread.inl: the crosshair of whoever plays on this PC
 
 // one shot of `owner` from `from` towards `dir`. speed: what a thrown grenade brings instead of the shot's own
@@ -718,6 +767,14 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
     if (s->type == CS_PULSE)
     {
         CsBurst(owner, s, Center(owner), dir, nullptr, own);
+        return;
+    }
+    if (s->type == CS_SLASH)
+    {
+        bool was = g_cgOwnDamage;
+        g_cgOwnDamage = own || was;
+        CsSlash(owner, *s, from, dir);
+        g_cgOwnDamage = was;
         return;
     }
     if (s->type == CS_PROJECTILE && s->guard > 0)

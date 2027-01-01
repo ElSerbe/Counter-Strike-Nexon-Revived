@@ -182,7 +182,7 @@ A gun with a `"shot"` can use any view model: its animations are found by name (
 
 | Setting | |
 |---|---|
-| `type` | `projectile`, `beam` or `flame` |
+| `type` | `projectile`, `beam`, `flame`, `burst` or `slash` |
 | `damage` | of each hit, or of the blast |
 | `zombieDamage`, `balancedDamage` | optional: see Damage to zombies |
 | `rate` | seconds between shots |
@@ -244,6 +244,12 @@ An `altShot` with `rounds` has its own number and icon on the game's HUD, over t
 | `radius` | more than 0: a blast where it ends |
 
 **`flame`**: a flamethrower. `range` is its length and `spread` half its width in degrees. Its fire is the one of the game's flamethrower, always the same length; with a `model` (a `.spr`) it's puffs of that sprite, as long as `range`. For a gun with two barrels, `muzzle` says which one your fire comes from: 1 (the first point of `viewModel`'s attachments) to 4. `sounds` goes on while it burns and `endSounds` is for when it goes out.
+
+**`slash`**: a knife's blow, for a pistol or a shotgun with a bayonet. It cuts everyone within `range` (70, up to 300) and `spread` degrees to each side (30), and takes no bullets unless `ammo` says so. `hitSounds` and `wallSounds` are heard when it meets somebody or a wall; without them, and without `sounds`, the knife's.
+
+```json
+"altShot": { "type": "slash", "damage": 65, "zombieDamage": 400, "range": 80, "rate": 0.9, "push": 150, "animations": ["stab"] }
+```
 
 **`burst`**: a blast around whoever fires, within `radius`. Its `split` leaves from there.
 

@@ -784,7 +784,7 @@ namespace CsnzLauncher
             Head(title);
             var type = (doc.Value(P("type")) as string ?? (doc.Find(path)?.Kind == '{' ? "projectile" : "")).ToLowerInvariant(); // (the game's reader takes it so too)
             var kinds = grenade ? new[] { ("projectile", "Something that flies and explodes") } :
-                new[] { ("projectile", "Something that flies and explodes"), ("beam", "A beam or pellets"), ("flame", "Flames"), ("burst", "A blast around you") };
+                new[] { ("projectile", "Something that flies and explodes"), ("beam", "A beam or pellets"), ("flame", "Flames"), ("burst", "A blast around you"), ("slash", "A knife's blow") };
             Field(Kind.Choice, "It fires", P("type"), kinds, then: () =>
             {
                 if (doc.Find(P("type")) == null) // nothing of its own any more
@@ -871,12 +871,17 @@ namespace CsnzLauncher
             Field(Kind.Number, "Burns: seconds", P("burn", "seconds"));
             Field(Kind.Number, "Slows: to this speed", P("slow", "speed"));
             Field(Kind.Number, "Slows: seconds", P("slow", "seconds"));
-            if (type != "flame")
+            if (type != "flame" && type != "slash")
                 Field(Kind.Numbers, "Colour: red, green, blue", P("color"));
             if (type == "projectile")
                 Field(Kind.Model, "Model", P("model"));
             if (!grenade)
                 Field(Kind.Sound, "Sounds", P("sounds"));
+            if (type == "slash")
+            {
+                Field(Kind.Sound, "Sounds when it hits", P("hitSounds"));
+                Field(Kind.Sound, "Sounds on a wall", P("wallSounds"));
+            }
             if (type == "flame")
                 Field(Kind.Sound, "Sounds when it ends", P("endSounds"));
             if (type == "projectile")
