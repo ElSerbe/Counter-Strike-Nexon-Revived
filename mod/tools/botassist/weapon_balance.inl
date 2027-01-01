@@ -1,14 +1,21 @@
 // ---------------------------------------------------------------- weapon balance (zombie modes, the room's option)
 // Some weapons do many times the damage of others of their type. With the room's weapon balance on (the host: Extra
 // Settings, AI Players page or /balance in the room's chat; on by default where people can be zombies; CSNZ_Server says it in /api/matchbots only for the
-// modes it applies to), the damage a human's weapon does to a zombie is scaled so that weapon's damage per second
-// comes near the top of its group (botassist_balance.txt: its type, and fast or slow firing; WB_TARGET of the group
-// does less): the weak ones do more, only the strongest less, between WeaponBalanceLeast (0.1) and WeaponBalanceMost (12) times
-// (0.5 and 4 until 2026-12-18: measured, the Scout stayed at 276 a second and the strongest at 25000, the user saw weapons
-// that did nothing beside others; the ini's old WeaponBalanceMin / Max aren't read any more).
+// modes it applies to), the damage a human's weapon does to a zombie is scaled so that what it does in a second of a fight comes near
+// what its group should do ("@target" in botassist_balance.txt: its type, and fast or slow firing), between WeaponBalanceLeast (0.1) and
+// WeaponBalanceMost (12) times. WB_EVEN of the difference, not all of it: the better weapon stays the better one, two or three times and
+// not a hundred. (Until 2027-01-01 the target was the top of each group, worked out from its own weapons, so the odd ones set it: pistols
+// did more than rifles; and the special weapons, the knives, 60 variants and Nexon's last weapons weren't in the table at all: a Soul
+// Reaper did 65 times an ordinary rifle's damage with the balance on.)
 // Zombies with a lot of health (Zombie War: 22500-37500) take more besides: health / WB_HP_REF times, at most
 // WB_HP_MAX; the players' zombies with little take less, down to WB_HP_MIN. Off, nothing changes. (Until 2026-11-20 the target was the group's median, x0.25-2 and no health factor:
 // the user saw zombies nearly immortal, 200-400 damage a second against 30000 health.)
+// The monsters of the scenarios (modes 15, 28 and 59): each map has up to seven grades of difficulty that only multiply their health (by 1, 4,
+// 7, 10, 20 and 30; Rendezvous by 20 to 140 and more), and the newer maps have more of it to begin with. That was made for the last weapons:
+// of all of them 27% could kill the last grade's ordinary zombie in 5 seconds, and ten people with ordinary guns needed hours for a boss.
+// So there every weapon does more to what has more health (WbLift), less than it grows: one of 2000 falls in a second and a half, one of 20000
+// in three; and to a boss, what lets those who are there kill it in some minutes. What's thrown and the mode weapons too.
+// (2027-01-01; simulated for every weapon, map and grade.)
 //
 // Where: every player's TakeDamage (CBasePlayer 0x114d7030 and the bots' overrides, vtable slot 0x44, thiscall
 // inflictor, attacker entvars, damage, bits, one more; ret 0x14) and in Zombie Scenario, Zombie Shelter and Zombie
@@ -16,39 +23,46 @@
 // (g_wbOrig keeps the game's function per vtable). Only hits from a human player on a zombie (player +0x2166) or such
 // a monster; grenades and mode weapons (hero's, Shelter's...: not in the table) are left alone.
 //
-// The damage per second of each weapon starts as a guess from the shop's numbers (gen_weapon_balance.py) and is
-// measured in every zombie match, balance on or off, from the damage before scaling: a run of hits by one player with
-// one weapon (gaps under WB_GAP s), the first moment's hits left out, over the run's length. The totals are kept in
-// botassist_weapon_dps.txt. The guesses are first scaled to the measured numbers (the median ratio), then each
-// weapon's estimate is its measured seconds plus WB_PRIOR seconds of its guess. Until a weapon has WB_SURE seconds
-// measured its scale stays between WB_SOFT_MIN and WB_SOFT_MAX (the guesses can be far off).
+// What each weapon does in a second of a fight comes in the table, measured in the players' recordings (gen_weapon_measures.py) or, where
+// nobody used it enough, from the shop's numbers (gen_weapon_balance.py). It goes on being measured the same way in every zombie match,
+// balance on or off, from the damage before scaling: the WB_WINDOW second stretches in which somebody hits something with it, by what the
+// same weapon does in that mode and in an AI player's hands ("@mode"). The totals are kept in botassist_weapon_damage.txt. Until a weapon
+// has WB_SURE seconds measured, there or here, its scale stays between WB_SOFT_MIN and WB_SOFT_MAX (the guesses can be far off).
 static const DWORD MP_PLAYER_TAKEDAMAGE = 0x114d7030;
 static const int VT_TAKEDAMAGE = 0x44 / 4;
 static const float WB_BOSS_HP = 100000.0f;
-static const float WB_TARGET = 0.85f, WB_HP_REF = 10000.0f, WB_HP_MAX = 3.0f, WB_HP_MIN = 0.35f;
+static const float WB_EVEN = 0.8f, WB_HP_REF = 10000.0f, WB_HP_MAX = 3.0f, WB_HP_MIN = 0.35f;
+// against monsters: what an ordinary weapon does a second there once evened out; how much of the health past that is made up for; how long
+// a boss of 3,000,000 lasts and how that grows with its health; and the part of the time people spend hitting it (the recordings': 20-90%)
+static const float WB_MONSTER_BASE = 1224.0f, WB_LIFT = 0.65f, WB_BOSS_SECONDS = 70.0f, WB_BOSS_GROWS = 0.35f, WB_BOSS_BUSY = 0.4f;
+static int g_wbPeople = 1; // people and AI players alive in a scenario
+static std::vector<float> g_wbCommon; // healths past WB_BOSS_HP that ordinary zombies have in this map's grade: WB_CROWD alive at once with it
+static const int WB_CROWD = 4;
 static const int WB_EV_MAX_HEALTH = 0x1dc;
-static const float WB_GAP = 2.5f, WB_PRIOR = 10.0f, WB_SURE = 30.0f, WB_SOFT_MIN = 0.75f, WB_SOFT_MAX = 2.0f,
+static const float WB_WINDOW = 5.0f, WB_PRIOR = 20.0f, WB_SURE = 30.0f, WB_SOFT_MIN = 0.5f, WB_SOFT_MAX = 2.5f,
                    WB_KEEP = 600.0f; // seconds of measures kept per weapon (older ones fade)
+static const float WB_SHOT_NOMINAL = 0.4f; // what a mod's shot does in a fight, of what its numbers say
 static const int MODE_ZOMBIE_SCENARIO_WB = 15, MODE_ZOMBIE_SHELTER_WB = 28, MODE_ZSRIFT_WB = 59;
 
 struct WbWeapon
 {
     int group = 0;
-    float guess = 0;     // damage per second, from the shop (0: none)
-    double dmg = 0, secs = 0; // measured
+    float guess = 0, sure = 0; // damage a second of a fight, and the seconds it was measured for (0: a guess from the shop's numbers)
+    double dmg = 0, secs = 0; // measured here
     float scale = 1;
     float least = 0; // a mod's gun: the least scale while it isn't measured (0: WB_SOFT_MIN)
     bool logged = false;
 };
-struct WbRun
+struct WbRun // what a player has hit with in this stretch of WB_WINDOW seconds
 {
-    std::string key;
-    float start = -100, last = -100;
-    double dmg = 0;
+    int window = -1;
+    std::vector<std::string> keys;
 };
 static std::unordered_map<std::string, WbWeapon> g_wb;
 static std::unordered_map<void*, TakeDamageFn> g_wbOrig; // vtable -> its TakeDamage
 static WbRun g_wbRun[65];
+static std::unordered_map<int, float> g_wbTarget;                 // group -> the damage a second it's brought near to
+static std::unordered_map<int, std::pair<float, float>> g_wbPlace; // mode -> what the same weapon does there, a person's and an AI player's
 static volatile LONG g_wbOn = 0; // this match: the room's option (FetchMatchBots)
 static bool g_wbDirty = false, g_wbLoaded = false, g_wbNeedCalc = true;
 static float g_wbNextHook = 0, g_wbNextSave = 0, g_wbNextCalc = 0;
@@ -72,22 +86,34 @@ static void WbLoad()
 {
     g_wbLoaded = true;
     g_wb.clear();
+    g_wbTarget.clear();
+    g_wbPlace.clear();
     if (FILE* f = fopen(WbFile("botassist_balance.txt").c_str(), "r"))
     {
         char line[256], key[128];
         int group;
-        float guess;
+        float guess, sure;
         while (fgets(line, sizeof(line), f))
-            if (line[0] != ';' && sscanf(line, "%127s %d %f", key, &group, &guess) == 3)
+        {
+            sure = 0;
+            if (line[0] == ';' || sscanf(line, "%127s %d %f %f", key, &group, &guess, &sure) < 3)
+                continue;
+            if (!strcmp(key, "@target"))
+                g_wbTarget[group] = guess;
+            else if (!strcmp(key, "@mode"))
+                g_wbPlace[group] = { (std::max)(0.1f, guess), (std::max)(0.1f, sure) };
+            else
             {
                 WbWeapon& w = g_wb[key];
                 w.group = group;
                 w.guess = guess;
+                w.sure = sure;
             }
+        }
         fclose(f);
     }
     int measured = 0;
-    if (FILE* f = fopen(WbFile("botassist_weapon_dps.txt").c_str(), "r"))
+    if (FILE* f = fopen(WbFile("botassist_weapon_damage.txt").c_str(), "r"))
     {
         char line[256], key[128];
         double dmg, secs;
@@ -112,10 +138,10 @@ static void WbSave()
         if (kv.second.secs > 0)
             list.push_back({ kv.first, &kv.second });
     std::sort(list.begin(), list.end(), [](auto& a, auto& b) { return a.first < b.first; });
-    FILE* f = fopen(WbFile("botassist_weapon_dps.txt").c_str(), "w");
+    FILE* f = fopen(WbFile("botassist_weapon_damage.txt").c_str(), "w");
     if (!f)
         return;
-    fprintf(f, "; weapon balance: damage to zombies measured per weapon (before scaling): <class> <damage> <seconds>\n"
+    fprintf(f, "; weapon balance: damage to zombies measured per weapon (before scaling, as in Zombie Hero): <class> <damage> <seconds of fights>\n"
                "; written by botassist; delete it to measure again from scratch\n");
     for (auto& e : list)
         fprintf(f, "%s %.0f %.2f\n", e.first.c_str(), e.second->dmg, e.second->secs);
@@ -137,81 +163,42 @@ static void WbSave()
     Log("weapon balance now: %s", s.c_str());
 }
 
-static float WbMedian(std::vector<float>& v)
-{
-    if (v.empty())
-        return 0;
-    std::sort(v.begin(), v.end());
-    size_t n = v.size();
-    return n % 2 ? v[n / 2] : 0.5f * (v[n / 2 - 1] + v[n / 2]);
-}
-
-static std::unordered_map<int, float> g_wbTarget; // the damage a second each group is evened out to
-
-// a mod's gun with its own shots (custom_guns.inl): nothing is measured of it, only what its author wrote is known
-static float WbShotScale(int group, float dps)
+// what brings a weapon that does `dps` near its group's target
+static float WbEven(int group, float dps)
 {
     auto it = g_wbTarget.find(group);
-    return it == g_wbTarget.end() || it->second <= 0 || dps <= 0 ? 1.0f : (std::max)(WB_SOFT_MIN, (std::min)(WB_SOFT_MAX, it->second / dps));
+    return it == g_wbTarget.end() || it->second <= 0 || dps <= 0 ? 1.0f : powf(it->second / dps, WB_EVEN);
 }
-static int CsBalance(void* attacker, unsigned char* p, float* scale, std::string& key, float* times); // custom_guns.inl
+
+// a mod's gun with its own shots (custom_guns.inl), when the shot isn't of a gun it can be measured as: only what its author wrote is known
+static float WbShotScale(int group, float dps)
+{
+    return (std::max)(WB_SOFT_MIN, (std::min)(WB_SOFT_MAX, WbEven(group, dps * WB_SHOT_NOMINAL)));
+}
+static int CsBalance(void* self, void* attacker, unsigned char* p, float* scale, std::string& key, float* times); // custom_guns.inl
 static const struct CsShot* CsNow();
 static float CsFactor(void* self);
 static float CpShieldDamage(void* self, float damage); // custom_powers.inl
 
-static bool WbOfMod(const std::string& key)
-{
-    return !key.compare(0, 11, "weapon_mod:"); // (CgBalanced)
-}
-
-// every weapon's scale from the guesses and the measures
+// every weapon's scale from what the table says and what was measured here
 static void WbCalc()
 {
     g_wbNeedCalc = false;
-    std::vector<float> ratios;
-    for (auto& kv : g_wb)
-        if (kv.second.guess > 0 && kv.second.secs >= WB_SURE / 3 && !WbOfMod(kv.first))
-            ratios.push_back((float)(kv.second.dmg / kv.second.secs) / kv.second.guess);
-    float k = ratios.size() >= 5 ? WbMedian(ratios) : 1.0f; // the guesses in measured numbers
-    std::unordered_map<int, std::vector<float>> groups;
-    std::unordered_map<std::string, float> est;
-    for (auto& kv : g_wb)
-    {
-        const WbWeapon& w = kv.second;
-        float e = 0;
-        if (w.guess > 0)
-            e = (float)((w.guess * k * WB_PRIOR + w.dmg) / (WB_PRIOR + w.secs));
-        else if (w.secs >= WB_SURE / 3)
-            e = (float)(w.dmg / w.secs);
-        if (e > 0 && w.group)
-        {
-            est[kv.first] = e;
-            if (!WbOfMod(kv.first)) // (they're evened out to the game's weapons, not these to them)
-                groups[w.group].push_back(e);
-        }
-    }
-    std::unordered_map<int, float>& target = g_wbTarget;
-    target.clear();
-    for (auto& g : groups)
-    {
-        std::vector<float>& v = g.second;
-        std::sort(v.begin(), v.end());
-        target[g.first] = v[(std::min)(v.size() - 1, (size_t)(v.size() * WB_TARGET))];
-    }
     for (auto& kv : g_wb)
     {
         WbWeapon& w = kv.second;
-        auto e = est.find(kv.first);
-        float t = w.group ? target[w.group] : 0;
-        if (e == est.end() || t <= 0)
-        {
-            w.scale = 1;
+        w.scale = 1;
+        if (!w.group)
             continue;
-        }
-        float sure = (float)(std::min)(1.0, w.secs / WB_SURE);
-        float least = w.least > 0 ? (std::max)(cfg.wbMin, w.least) : WB_SOFT_MIN;
-        float lo = least + (cfg.wbMin - least) * sure, hi = WB_SOFT_MAX + (cfg.wbMax - WB_SOFT_MAX) * sure;
-        w.scale = (std::max)(lo, (std::min)(hi, t / e->second));
+        const float before = w.guess > 0 ? w.sure + WB_PRIOR : 0; // (seconds the table's number is worth)
+        const double secs = before + w.secs;
+        if (secs < WB_SURE / 3)
+            continue;
+        const float est = (float)((w.guess * before + w.dmg) / secs);
+        const float sure = (float)(std::min)(1.0, (w.sure + w.secs) / WB_SURE);
+        const float least = w.least > 0 ? (std::max)(cfg.wbMin, w.least) : WB_SOFT_MIN;
+        const float lo = least + (cfg.wbMin - least) * sure, hi = WB_SOFT_MAX + (cfg.wbMax - WB_SOFT_MAX) * sure;
+        w.scale = (std::max)(lo, (std::min)(hi, WbEven(w.group, est)));
     }
 }
 
@@ -240,6 +227,39 @@ static std::string WbHeld(unsigned char* player)
     return s;
 }
 
+// what the balance knows it by: the same, but for the melee weapons, which are all of the class weapon_knife: the name of the model the
+// others see in the hand ("p_katana.mdl"; some have one for each of their shapes, "_a", "_b"...)
+static std::string WbKey(unsigned char* player)
+{
+    std::string s = WbHeld(player);
+    if (s != "weapon_knife" || !Readable(player + 8, 4))
+        return s;
+    unsigned char* pev = *(unsigned char**)(player + 8);
+    const char* model = pev && Readable(pev + EV_WEAPONMODEL, 4) ? String(*(int*)(pev + EV_WEAPONMODEL)) : nullptr;
+    const char* name = model ? strstr(model, "p_") : nullptr;
+    if (!name)
+        return s;
+    std::string own = "weapon_" + std::string(name + 2, strcspn(name + 2, "."));
+    for (auto& ch : own)
+        ch = (char)tolower(ch);
+    if (!g_wb.count(own) && own.size() > 9 && own[own.size() - 2] == '_' && g_wb.count(own.substr(0, own.size() - 2)))
+        own.resize(own.size() - 2);
+    return own;
+}
+
+static bool WbBossHealth(float health)
+{
+    return health >= WB_BOSS_HP && std::find(g_wbCommon.begin(), g_wbCommon.end(), health) == g_wbCommon.end();
+}
+
+static float WbLift(float health)
+{
+    if (!WbBossHealth(health))
+        return powf((std::max)(1.0f, health / WB_MONSTER_BASE), WB_LIFT);
+    const float seconds = WB_BOSS_SECONDS * powf(health / 3000000.0f, WB_BOSS_GROWS);
+    return (std::max)(1.0f, health / (g_wbPeople * seconds * WB_BOSS_BUSY) / WB_MONSTER_BASE);
+}
+
 // the damage of one hit, measured and (balance on) scaled
 static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
 {
@@ -260,57 +280,63 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
     unsigned char* ap = aed ? (unsigned char*)PrivateOf(aed) : nullptr;
     if (!ap || !(F<int>(Vars(aed), EV_FLAGS) & FL_CLIENT) || !Readable(ap, 0x2170) || ap[0x2166])
         return damage; // not a human player's
+    const float health = Readable(vpev + WB_EV_MAX_HEALTH, 4) ? *(float*)(vpev + WB_EV_MAX_HEALTH) : 0;
+    const float rest = g_wbOn && !(vflags & FL_CLIENT) ? damage * WbLift(health) : damage; // what isn't evened out
+    std::string key;
     if (inflictor && inflictor != attacker && Readable(inflictor, 4))
     {
         const char* icls = String(*(int*)inflictor);
-        if (icls && strstr(icls, "grenade"))
-            return damage; // a grenade (the hand may hold anything by then)
+        const char* end = icls ? strstr(icls, "grenade") : nullptr;
+        if (end)
+        {
+            // what a weapon launches has its name (oicw_grenade): that weapon's. Any other is a grenade (the hand may hold anything by then)
+            if (end > icls + 1 && end[-1] == '_')
+                key = "weapon_" + std::string(icls, end - 1 - icls);
+            if (key.empty() || !g_wb.count(key))
+                return rest;
+        }
     }
     float modScale = 1, times = 1;
-    std::string key;
-    int mod = CsBalance(aed, ap, &modScale, key, &times);
+    int mod = key.empty() ? CsBalance(self, aed, ap, &modScale, key, &times) : 3;
     if (mod == 2)
-        return damage;
+        return rest;
     if (mod == 3)
         mod = 0;
     else
-        key = WbHeld(ap);
+        key = WbKey(ap);
     auto it = g_wb.find(key);
     if (mod)
         key = "a mod's gun";
     else if (key.empty() || it == g_wb.end() || !it->second.group)
-        return damage; // a mode weapon: never balanced, not measured
+        return rest; // a mode weapon: never balanced, not measured
 
-    // the measure: runs of hits
+    // the measure
     int idx = g_IndexOfEdict ? g_IndexOfEdict(aed) : 0;
     float now = Now();
     if (idx > 0 && idx < 65 && !mod)
     {
         WbRun& r = g_wbRun[idx];
-        if (r.key == key && now - r.last <= WB_GAP && now >= r.start)
+        WbWeapon& w = it->second;
+        const int window = (int)(now / WB_WINDOW);
+        if (r.window != window)
         {
-            if (now > r.start + 0.001f)
-                r.dmg += damage * times;
-            r.last = now;
+            r.window = window;
+            r.keys.clear();
         }
-        else
+        if (std::find(r.keys.begin(), r.keys.end(), key) == r.keys.end())
         {
-            if (!r.key.empty() && r.last - r.start >= 0.5f && r.dmg > 0) // shorter runs: too noisy (12910/s over 0.3 s seen)
-            {
-                WbWeapon& w = g_wb[r.key];
-                w.dmg += r.dmg;
-                w.secs += r.last - r.start;
-                if (w.secs > WB_KEEP)
-                {
-                    w.dmg *= WB_KEEP / w.secs;
-                    w.secs = WB_KEEP;
-                }
-                g_wbDirty = g_wbNeedCalc = true;
-            }
-            r.key = key;
-            r.start = r.last = now;
-            r.dmg = 0;
+            r.keys.push_back(key);
+            w.secs += WB_WINDOW;
         }
+        auto place = g_wbPlace.find(GameMode());
+        const bool bot = (F<int>(Vars(aed), EV_FLAGS) & FL_FAKECLIENT) != 0;
+        w.dmg += damage * times / (place == g_wbPlace.end() ? (bot ? 0.5f : 1.0f) : bot ? place->second.second : place->second.first);
+        if (w.secs > WB_KEEP)
+        {
+            w.dmg *= WB_KEEP / w.secs;
+            w.secs = WB_KEEP;
+        }
+        g_wbDirty = g_wbNeedCalc = true;
     }
 
     if (!g_wbOn)
@@ -318,10 +344,10 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
     static WbWeapon ofMod;
     ofMod.scale = modScale;
     WbWeapon& w = mod ? ofMod : it->second;
-    float maxHp = Readable(vpev + WB_EV_MAX_HEALTH, 4) ? *(float*)(vpev + WB_EV_MAX_HEALTH) : 0;
+    const float maxHp = health;
     // (a player zombie's health before the room's zombie health option: it would undo part of it)
     float classHp = vflags & FL_CLIENT ? maxHp / ZombieHealthScale() : maxHp;
-    float hpScale = (std::max)(1.0f, (std::min)(WB_HP_MAX, classHp / WB_HP_REF));
+    float hpScale = vflags & FL_CLIENT ? (std::max)(1.0f, (std::min)(WB_HP_MAX, classHp / WB_HP_REF)) : WbLift(maxHp);
     // Players' zombies with little health (Darkness: 3000) are killed in two seconds by any weapon that does as the strongest of its
     // type: less of it there, and never less than what the weapon does by itself unless it's one of the strong (2026-12-24)
     if ((vflags & FL_CLIENT) && classHp > 0 && classHp < WB_HP_REF)
@@ -330,12 +356,12 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
         if (w.scale >= 1)
             hpScale = (std::max)(hpScale, 1 / w.scale);
     }
-    if (!(vflags & FL_CLIENT) && maxHp >= WB_BOSS_HP)
+    if (!(vflags & FL_CLIENT) && WbBossHealth(maxHp))
     {
-        // a boss (Zombie Scenario's: 3,000,000 health): no health factor and no weapon above its normal damage, then
-        // cfg.wbBoss of that. With x3 for its health and up to x4 for the weapon it went down in moments (user,
-        // 2026-11-28: "it should last easily 10 times longer")
-        float k = (std::min)(1.0f, w.scale) * cfg.wbBoss;
+        // a boss (Zombie Scenario's: 3,000,000 health): by what its health asks of those who are there, then cfg.wbBoss of that. With x3 for
+        // its health and up to x4 for the weapon it went down in moments (user, 2026-11-28: "it should last easily 10 times longer"); with
+        // x1.5 at most (until 2027-01-01) only the last weapons could kill it
+        float k = w.scale * hpScale * cfg.wbBoss;
         static std::map<unsigned char*, float> reported; // (with two bosses at once, "not the last one" was every shot)
         auto told = reported.find(vpev);
         if (told == reported.end() || now - told->second > 60 || now < told->second)
@@ -352,7 +378,7 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
         static int reports = 0;
         if (reports++ < 60)
             Log("weapon balance: %s does x%.2f to zombies (group %d, %.0f s measured), x%.2f more on this %.0f-health zombie",
-                key.c_str(), w.scale, w.group, w.secs, hpScale, maxHp);
+                key.c_str(), w.scale, w.group, w.sure + w.secs, hpScale, maxHp);
     }
     return damage * w.scale * hpScale;
 }
@@ -804,21 +830,34 @@ static void WbFrame()
         WbLoad();
     float now = Now();
     if (now < g_wbNextHook - 5.0f)
-        g_wbNextHook = g_wbNextSave = g_wbNextCalc = 0; // a new map: the clock started again
+        g_wbNextHook = g_wbNextSave = g_wbNextCalc = 0, g_wbCommon.clear(); // a new map: the clock started again
     if (now >= g_wbNextHook)
     {
         g_wbNextHook = now + 2.0f;
         bool monsters = WbZombieMonsterMode();
+        int people = 0;
+        std::map<float, int> big;
         ForEntitiesNear(V3{ 0, 0, 0 }, 65536.0f, [&](void* e) {
             int flags = F<int>(Vars(e), EV_FLAGS);
             if (!((flags & FL_CLIENT) || (monsters && (flags & FL_MONSTER)) || SfBoss(e) || SfObstacle(e, nullptr)))
                 return;
             void* p = PrivateOf(e);
+            if (monsters && p && (flags & FL_CLIENT) && Alive(e))
+                people++;
+            else if (monsters && p && (flags & FL_MONSTER) && F<float>(Vars(e), WB_EV_MAX_HEALTH) >= WB_BOSS_HP && Alive(e))
+                big[F<float>(Vars(e), WB_EV_MAX_HEALTH)]++;
             if (p && Readable(p, 4)){
                 WbHookVtable(p);
                 if(SfBoss(e))WbHookBossTrace(p);
             }
         });
+        g_wbPeople = (std::max)(1, people);
+        for (auto& b : big)
+            if (b.second >= WB_CROWD && WbBossHealth(b.first))
+            {
+                g_wbCommon.push_back(b.first);
+                Log("weapon balance: %d zombies of %.0f health at once: ordinary ones here, not bosses", b.second, b.first);
+            }
     }
     if (g_wbNeedCalc && now >= g_wbNextCalc)
     {

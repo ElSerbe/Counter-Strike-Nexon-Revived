@@ -1231,24 +1231,57 @@ static float SafeCgObjectDamage(void* inflictor, void* attacker, float damage)
 // K1A Deimos did 8.3 times a K1A's damage to zombies and, on top of it, the times a K1A was raised (#347). What it does is guessed
 // from its carrier's and what its author multiplies it by, and then measured as the rest are. *times: what CgOnDamage will
 // multiply the hit by, after the balance
-static bool CgBalanced(const CgDef& g, std::string& key, float* times)
+// Its own shots (left and right button, the special one, an aura's, a script's) are part of the weapon and measured with it (until
+// 2027-01-01 each was left as its author wrote it or down to x0.75: a Robo Arm did ten times a machine gun's damage with the balance on).
+// What's only thrown isn't evened out, as the game's grenades aren't.
+static bool CgBalanced(const CgDef& g, void* self, std::string& key, float* times)
 {
-    auto carrier = g_wb.find(g_cgCarriers[g.carrier].cls);
-    if (carrier == g_wb.end() || !carrier->second.group)
+    if (g_cgCarriers[g.carrier].slot == 4 && !g.held)
         return false;
-    bool scenario = g.scenarioDamage >= 0 && SfScenarioCombat();
-    *times = g.damage * (scenario ? g.scenarioDamage : g.zombieDamage);
-    key = "weapon_mod:" + g.base.id + (scenario ? "/scenario" : "");
+    const bool scenario = SfScenarioCombat();
+    const float mine = g.damage * (g.scenarioDamage >= 0 && scenario ? g.scenarioDamage : g.zombieDamage);
+    *times = g_csNow ? CsFactor(self) * (g_csNow->exact || g_cgOwnDamage ? 1.0f : mine) : mine;
+    key = "weapon_mod:" + g.base.id;
     for (auto& ch : key)
-        ch = ch == ' ' ? '_' : ch; // (botassist_weapon_dps.txt's columns)
-    int group = carrier->second.group;
-    float guess = carrier->second.guess * *times * g.rate;
-    WbWeapon& w = g_wb[key]; // (carrier isn't valid any more)
+        ch = ch == ' ' ? '_' : ch; // (botassist_weapon_damage.txt's columns)
+    int group = 0;
+    float guess = 0, more = g.scenarioDamage >= 0 && g.zombieDamage > 0 ? g.scenarioDamage / g.zombieDamage : 1;
+    auto known = g_wb.find(key), carrier = g_wb.find(g_cgCarriers[g.carrier].cls);
+    if (known != g_wb.end() && known->second.sure > 0)
+    {
+        group = known->second.group; // (in the table: measured)
+        guess = known->second.guess;
+    }
+    else if (!g.shot[0] && carrier != g_wb.end() && carrier->second.group)
+    {
+        group = carrier->second.group;
+        guess = carrier->second.guess * g.damage * g.zombieDamage * g.rate;
+    }
+    for (int k = 0; k < 3; k++)
+        if (const CsShot* s = g.shot[k].get())
+        {
+            if (!group)
+                group = s->group ? s->group : g.held ? 60 : 0;
+            if (known == g_wb.end() || known->second.sure <= 0)
+                guess = (std::max)(guess, s->dps * WB_SHOT_NOMINAL);
+            if (s->zombieDamage > 0 && s->scenarioDamage > 0)
+                more = (std::max)(more, s->scenarioDamage / s->zombieDamage);
+        }
+    if (!group)
+        return false;
+    if (scenario && more != 1) // (its numbers there are others: another weapon)
+    {
+        key += "/scenario";
+        guess *= more;
+    }
+    else if (known != g_wb.end() && known->second.sure > 0)
+        return true;
+    WbWeapon& w = g_wb[key]; // (the iterators aren't valid any more)
     if (!w.group || w.guess != guess)
     {
         w.group = group;
         w.guess = guess;
-        w.least = WB_SOFT_MIN / (std::max)(1.0f, *times);
+        w.least = WB_SOFT_MIN / (std::max)(1.0f, guess / (std::max)(1.0f, g_wbTarget[group]));
         w.logged = false;
         WbCalc();
     }
@@ -1257,11 +1290,38 @@ static bool CgBalanced(const CgDef& g, std::string& key, float* times)
 
 // How the room's weapon balance treats a hit of a player's (weapon_balance.inl): 0: as a weapon of the game's; 1: by *scale;
 // 2: left as it is (what's thrown, a pet's, a script's); 3: as the weapon called *key, that will do *times this damage
-static int CsBalance(void* attacker, unsigned char* p, float* scale, std::string& key, float* times)
+static int CsBalance(void* self, void* attacker, unsigned char* p, float* scale, std::string& key, float* times)
 {
+    *scale = 1;
+    // a mod's melee weapon: its cuts and its special attack, together
+    const int who = CwIndex(attacker), knife = who > 0 && who < 65 && g_cw[who].weapon && g_cw[who].weapon == ItemHandle(p + PLAYER_ACTIVE_ITEM) ? g_cw[who].def : -1;
+    if (knife >= 0 && (g_csNow ? CwFind(g_csNow->of.c_str()) == knife && !g_csNow->fixed : !g_cgOwnDamage))
+    {
+        const std::string& id = g_cwDefs[knife].id;
+        const int g = CgOn() ? CgFind(id) : -1;
+        if (g < 0 || g_cgDefs[g].balancedDamage < 0)
+        {
+            *times = g_csNow ? CsFactor(self) : g >= 0 ? g_cgDefs[g].damage * g_cgDefs[g].zombieDamage : 1;
+            key = "weapon_mod:" + id;
+            for (auto& ch : key)
+                ch = ch == ' ' ? '_' : ch;
+            const CwAttack& cut = g_cwDefs[knife].primary;
+            if (SfScenarioCombat() && cut.scenarioDamage >= 0) // (its numbers there are others)
+            {
+                auto known = g_wb.find(key);
+                const float guess = known != g_wb.end() && cut.zombieDamage > 0 ? known->second.guess * cut.scenarioDamage / cut.zombieDamage : 0;
+                key += "/scenario";
+                g_wb[key].guess = guess;
+            }
+            g_wb[key].group = 110;
+            return 3;
+        }
+    }
+    const int of = g_csNow && CgOn() ? CgFind(g_csNow->of) : -1;
+    if (of >= 0 && !g_csNow->fixed && g_cgDefs[of].balancedDamage < 0)
+        return CgBalanced(g_cgDefs[of], self, key, times) ? 3 : 2;
     if (g_cgOwnDamage || (g_csNow && !g_csNow->group))
         return 2;
-    *scale = 1;
     if (g_csNow)
     {
         if (!g_csNow->fixed)
@@ -1275,7 +1335,7 @@ static int CsBalance(void* attacker, unsigned char* p, float* scale, std::string
         return 2;
     if (g_cgDefs[d].balancedDamage >= 0)
         return 1;
-    return CgBalanced(g_cgDefs[d], key, times) ? 3 : 2;
+    return CgBalanced(g_cgDefs[d], self, key, times) ? 3 : 2;
 }
 
 static float SafeCgOnDamage(void* self, void* inflictor, void* attacker, float damage)

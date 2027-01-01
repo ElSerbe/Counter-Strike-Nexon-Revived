@@ -17202,10 +17202,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..162af4e
+index 0000000..b7c5868
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1193 @@
+@@ -0,0 +1,1194 @@
 +#include "roomoptions.h"
 +#include "othermodes.h"
 +#include "room/room.h"
@@ -17216,6 +17216,7 @@ index 0000000..162af4e
 +#include "definitions.h"
 +#include "serverinstance.h"
 +#include "manager/zsriftmanager.h"
++#include "manager/medalmanager.h"
 +#include "manager/warbondmanager.h"
 +#include "manager/packetmanager.h"
 +
@@ -18133,13 +18134,13 @@ index 0000000..162af4e
 +}
 +
 +// The host's last choice, {"_balance": {"<user id>": {"people": bool, "monsters": bool}}} of the same file: one for the modes
-+// where people can be zombies (on until then) and one for those against monsters (off until then). Kept as soon as it's
++// where people can be zombies and one for those against monsters (WeaponBalanceDefault until then). Kept as soon as it's
 +// chosen, without "Save as my defaults". Files from before 2026-12-25 have it in the defaults: "weaponBalance", of every
 +// mode but Touchdown and mode 47 ("weaponBalanceModes"). Off there is what it always was, so it says nothing about the
 +// modes where it's on now.
 +bool RoomOptionsPage::SavedWeaponBalance(int userID, int mode)
 +{
-+	bool people = WeaponBalanceDefault(mode);
++	bool people = IsZombieModeOffline(mode), on = WeaponBalanceDefault(mode);
 +	const char* kind = people ? "people" : "monsters";
 +	string key = to_string(userID), m = to_string(mode);
 +	json& all = Balances();
@@ -18147,12 +18148,12 @@ index 0000000..162af4e
 +		return all[key][kind].get<bool>();
 +	json& d = Defaults();
 +	if (!d.contains(key) || !d[key].is_object())
-+		return people;
++		return on;
 +	const json& mine = d[key];
 +	if (people && mine.contains("weaponBalanceModes") && mine["weaponBalanceModes"].is_object() &&
 +		mine["weaponBalanceModes"].contains(m) && mine["weaponBalanceModes"][m].is_boolean())
 +		return mine["weaponBalanceModes"][m].get<bool>();
-+	return people || (mine.contains("weaponBalance") && mine["weaponBalance"].is_boolean() && mine["weaponBalance"].get<bool>());
++	return on || (mine.contains("weaponBalance") && mine["weaponBalance"].is_boolean() && mine["weaponBalance"].get<bool>());
 +}
 +
 +void RoomOptionsPage::RememberWeaponBalance(int userID, int mode, bool on)
@@ -18162,7 +18163,7 @@ index 0000000..162af4e
 +	json& mine = Balances()[to_string(userID)];
 +	if (!mine.is_object())
 +		mine = json::object();
-+	mine[WeaponBalanceDefault(mode) ? "people" : "monsters"] = on;
++	mine[IsZombieModeOffline(mode) ? "people" : "monsters"] = on;
 +	SaveDefaults();
 +}
 +
@@ -31875,7 +31876,7 @@ index 68a4dc7..4e0c955 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..598f419 100644
+index 616959e..261d320 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
 @@ -1,5 +1,11 @@
@@ -31979,7 +31980,7 @@ index 616959e..598f419 100644
  }
  
  RoomTeamNum CRoom::GetUserTeam(IUser* user)
-@@ -239,6 +301,493 @@ void CRoom::SetStatus(RoomStatus newStatus)
+@@ -239,6 +301,494 @@ void CRoom::SetStatus(RoomStatus newStatus)
  void CRoom::SendJoinNewRoom(IUser* user)
  {
  	g_PacketManager.SendRoomCreateAndJoin(user->GetExtendedSocket(), this);
@@ -32046,10 +32047,11 @@ index 616959e..598f419 100644
 +}
 +
 +// On until the host turns it off in the modes where people can be zombies (the user's decision, 2026-12-25: the last weapons
-+// kill them in moments); off in those against monsters
++// kill them in moments) and, since 2027-01-01, in Zombie Scenario and the Disaster Zone: what every weapon does grows there with the
++// enemies' health, so that none is useless in the newer maps and the higher difficulties. Off in Zombie Shelter, which has guns of its own
 +bool WeaponBalanceDefault(int mode)
 +{
-+	return IsZombieModeOffline(mode);
++	return IsZombieModeOffline(mode) || mode == 15 || mode == 59;
 +}
 +
 +bool CRoom::GetWeaponBalance()
@@ -32473,7 +32475,7 @@ index 616959e..598f419 100644
  }
  
  void CRoom::UpdateSettings(CRoomSettings& newSettings)
-@@ -564,6 +1113,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
+@@ -564,6 +1114,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
  	if (newSettings.highFlag & ROOM_HIGH_UNK77) {
  		m_pSettings->unk77 = newSettings.unk77;
  	}
@@ -32487,7 +32489,7 @@ index 616959e..598f419 100644
  }
  
  void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
-@@ -575,6 +1131,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -575,6 +1132,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  
  	Logger().Info("User '%s' write to room chat: '%s'\n", senderName.c_str(), message.c_str());
  
@@ -32497,7 +32499,7 @@ index 616959e..598f419 100644
  	CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  	if (characterExtended.gameMaster && m_pHostUser == user)
  	{
-@@ -681,12 +1240,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -681,12 +1241,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  			{
  				if (isNumber(results[1]))
  				{
@@ -32516,7 +32518,7 @@ index 616959e..598f419 100644
  				}
  				else
  				{
-@@ -702,12 +1266,18 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -702,12 +1267,18 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  		}
  		else if (!message.find("/help"))
  		{
@@ -32536,7 +32538,7 @@ index 616959e..598f419 100644
  	for (auto userDest : m_Users)
  	{
  		CUserCharacterExtended characterExtendedDest = userDest->GetCharacterExtended(EXT_UFLAG_BANSETTINGS);
-@@ -741,17 +1311,17 @@ void CRoom::OnUserTeamMessage(CReceivePacket* msg, IUser* user)
+@@ -741,17 +1312,17 @@ void CRoom::OnUserTeamMessage(CReceivePacket* msg, IUser* user)
  void CRoom::OnGameStart()
  {
  	SetStatus(RoomStatus::STATUS_INGAME);
@@ -32557,7 +32559,7 @@ index 616959e..598f419 100644
  				UserGameJoin(u);
  		}
  	}
-@@ -909,23 +1479,43 @@ void CRoom::CheckForHostItems()
+@@ -909,23 +1480,43 @@ void CRoom::CheckForHostItems()
  		g_PacketManager.SendRoomUpdateSettings(u->GetExtendedSocket(), m_pSettings, 0, ROOM_LOWMID_C4TIMER);
  	}
  
@@ -32610,7 +32612,7 @@ index 616959e..598f419 100644
  	}
  
  	if (m_Users.size() > 0)
-@@ -935,6 +1525,18 @@ void CRoom::OnUserRemoved(IUser* user)
+@@ -935,6 +1526,18 @@ void CRoom::OnUserRemoved(IUser* user)
  		{
  			FindAndUpdateNewHost();
  		}
@@ -32629,7 +32631,7 @@ index 616959e..598f419 100644
  	}
  	else
  	{
-@@ -970,22 +1572,12 @@ void CRoom::UpdateHost(IUser* newHost)
+@@ -970,22 +1573,12 @@ void CRoom::UpdateHost(IUser* newHost)
  	CheckForHostItems();
  	ClearKickedUsers();
  
@@ -32654,7 +32656,7 @@ index 616959e..598f419 100644
  		{
  			m_pSettings->familyBattleClanID2 = m_pSettings->familyBattleClanID1;
  			m_pSettings->familyBattleClanID1 = character.clanID;
-@@ -1000,25 +1592,93 @@ bool CRoom::FindAndUpdateNewHost()
+@@ -1000,25 +1593,93 @@ bool CRoom::FindAndUpdateNewHost()
  		return false;
  	}
  
@@ -32760,7 +32762,7 @@ index 616959e..598f419 100644
  	// set random map for zb competitive
  	if (m_pSettings->isZbCompetitive)
  	{
-@@ -1042,17 +1702,11 @@ void CRoom::HostStartGame()
+@@ -1042,17 +1703,11 @@ void CRoom::HostStartGame()
  		}
  	}
  
@@ -32782,7 +32784,7 @@ index 616959e..598f419 100644
  
  	OnGameStart();
  
-@@ -1078,12 +1732,19 @@ void CRoom::HostStartGame()
+@@ -1078,12 +1733,19 @@ void CRoom::HostStartGame()
  		for (auto u : GetUsers())
  			m_FamilyBattleUsers.push_back(u->GetID());
  	}
@@ -32803,7 +32805,7 @@ index 616959e..598f419 100644
  	SendReadyStatusToAll(user);
  
  	Logger().Info("User '%s' joining room match (RID: %d)\n", user->GetLogName(), m_nID);
-@@ -1092,10 +1753,16 @@ void CRoom::UserGameJoin(IUser* user)
+@@ -1092,10 +1754,16 @@ void CRoom::UserGameJoin(IUser* user)
  void CRoom::EndGame(bool forcedEnd)
  {
  	m_pGameMatch->OnGameMatchEnd();
@@ -32820,7 +32822,7 @@ index 616959e..598f419 100644
  	if (m_pServer)
  		g_PacketManager.SendHostStop(m_pServer->GetSocket());
  
-@@ -1150,6 +1817,7 @@ void CRoom::EndGame(bool forcedEnd)
+@@ -1150,6 +1818,7 @@ void CRoom::EndGame(bool forcedEnd)
  
  	delete m_pGameMatch;
  	m_pGameMatch = NULL;
@@ -32828,7 +32830,7 @@ index 616959e..598f419 100644
  
  	// If HostConnectingMethod is set to dedicated server only and the map playlist is still on-going, don't release the dedicated server yet
  	if (g_pServerConfig->room.connectingMethod == 1 && m_pSettings->mapPlaylistSize && m_pSettings->mapPlaylistIndex != 1)
-@@ -1223,8 +1891,8 @@ void CRoom::ChangeMap(int mapId)
+@@ -1223,8 +1892,8 @@ void CRoom::ChangeMap(int mapId)
  
  		if (m_pServer)
  			g_PacketManager.SendHostServerJoin(u->GetExtendedSocket(), m_pServer->GetIP(), m_pServer->GetPort(), u->GetID());

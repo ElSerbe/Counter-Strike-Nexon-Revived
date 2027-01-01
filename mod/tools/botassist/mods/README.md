@@ -356,7 +356,7 @@ All of this is optional. With nothing written, a weapon does to zombies the same
 | `zombieDamage` | the damage of each hit to zombies and monsters, instead of `damage` | multiplies the damage to them |
 | `balancedDamage` | the same, in rooms with the **weapon balance** option on | the same, instead of `zombieDamage` |
 
-The weapon balance is an option of the zombie modes' rooms that evens out the damage of the weapons of each kind. Without a `balancedDamage` it decides for your weapon too: a gun with bullets is evened out as a weapon of its own, first by what its carrier does and what your numbers multiply it by, and then by the damage it's seen to do in matches; and one with a `"shot"` is worked out from its damage and its `rate`. With one, that is your weapon's damage. In both cases zombies with a lot of health take more and bosses less, as from every weapon with that option on.
+The weapon balance is an option of the zombie modes' rooms that evens out the damage of the weapons of each kind. Without a `balancedDamage` it decides for your weapon too: it's evened out as a weapon of its own, with everything it does (both buttons, the special one, its aura, its script), first by what its carrier does and what your numbers say, and then by the damage it's seen to do in matches. What's thrown is left as it is, like the game's grenades. With one, that is your weapon's damage. In both cases enemies with a lot of health take more from it, as from every weapon with that option on.
 
 ```json
 "shot": { "type": "projectile", "damage": 320, "zombieDamage": 1500, "balancedDamage": 2200 }

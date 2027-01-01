@@ -641,23 +641,33 @@ dropped (the cell shows no picture). botassist.log: "GameUI: an image panel was 
 
 ## Weapon balance (zombie modes, the room's option; weapon_balance.inl)
 Some weapons do many times the damage of others of their type. The room's host turns the weapon balance on or off
-(off by default; on in Zombie Touchdown, `WeaponBalanceDefault`) with the **Weapon balance** button of the AI Players page or `/balance` (`/balance on|off`) in the
+(on by default in all of them but Zombie Shelter, `WeaponBalanceDefault`) with the **Weapon balance** button of the AI Players page or `/balance` (`/balance on|off`) in the
 room's chat; players who join are told in the chat whether it's on, and the room's name shows `[Balanced] `. It only
 applies to the zombie modes (CSNZ_Server `WeaponBalanceMode`: the PvP zombie modes, Zombie Scenario, Zombie Shelter,
 Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with it on.
 - botassist hooks TakeDamage (vtable slot 0x44; CBasePlayer 0x114d7030, bots 0x112fd420 / 0x113172b0; in modes 15/28/59
   also the zombie monsters' classes) of every class it sees. A human player's hit on a zombie (player +0x2166) or such a
-  monster is scaled by the weapon in hand (its entity class, `weapon_<res>`): its estimated damage per second against
-  the top of its group (85% of the group does less; `botassist_balance.txt`: type x 10, +1 for slow guns), between
-  `WeaponBalanceLeast` (0.1) and `WeaponBalanceMost` (12; 0.5 and 4 until 2026-12-18); zombies with more than 10000 health take health / 10000 times
-  more besides (at most x3: Zombie War's 22500-37500). Bosses (monsters with 100000 health or more, Zombie Scenario's
-  3,000,000) the other way round: no health factor, no weapon above its normal damage, and `WeaponBalanceBosses` (0.75) of
-  that (with x3 and up to x4 a boss went down in moments). Grenades and mode weapons (hero's, Shelter's...) aren't touched.
-  (The first version aimed at the median, x0.25-2: zombies were nearly immortal.)
-- The estimates: a guess from the shop's numbers (gen_weapon_balance.py: zombie_damage x shots per second read from the
-  FiringSpeed bar), scaled to the measured numbers and corrected by what's measured in every zombie match, balance on
-  or off (runs of hits, gaps under 2.5 s, the first moment left out; `botassist_weapon_dps.txt`, at most 600 s per
-  weapon). Until a weapon has 30 s measured its scale stays within 0.75-2.
+  monster is scaled by the weapon in hand (its entity class, `weapon_<res>`; a melee weapon, all of them `weapon_knife`, by the model in
+  the hand): what it does in a second of a fight against its group's target (`botassist_balance.txt`: type x 10, +1 for slow guns; `@target`),
+  0.8 of the difference in logarithms (`WB_EVEN`), so the better weapon stays better, two or three times and not a hundred; between
+  `WeaponBalanceLeast` (0.1) and `WeaponBalanceMost` (12). Zombies with more than 10000 health take health / 10000 times more besides (at
+  most x3: Zombie War's 22500-37500). What's thrown and the mode weapons (hero's, Shelter's...) aren't evened out; what a weapon launches
+  (`oicw_grenade`) is that weapon's.
+- Against monsters everything does more the more health the one hit has (`WbLift`): (health / 1224)^0.65, so one of 2000 falls in a second and
+  a half and one of 20000 in some three, whoever's the weapon. The grades of difficulty only multiply the health (x1, 4, 7, 10, 20, 30) and the
+  newer maps begin with more: of 695 weapons, 27% could kill the last grade's ordinary zombie in 5 seconds; now 94%. A boss (100000 health
+  or more and not `WB_CROWD` of them at once: a last grade's ordinary zombies can pass that too) takes what lets the people and AI players
+  alive kill it in 70 s x (health / 3,000,000)^0.35 of hitting it 40% of the time, and `WeaponBalanceBosses` (0.75) of that.
+  (Before 2027-01-01 each group's target was the top of its own weapons, and the special weapons, the melee ones, some 60 variants and
+  Nexon's last weapons weren't in the table: with the balance on a Soul Reaper still did 16000 a second and a pistol more than a rifle.)
+- What a weapon does in a second of a fight: the damage before the balance over the 5 second stretches in which it hits something, so
+  misses and reloads count. The table has it from the players' recordings (`gen_weapon_measures.py <folders>` -> `weapon_measures.csv`, which
+  also says what the same weapon does in each mode and in an AI player's hands; only totals, nobody's data) and, for what nobody has used
+  enough, from the shop's numbers by how these foretell the measured ones (`gen_weapon_balance.py`; off by x1.8 typically).
+  `weapon_measures_new.csv`: Nexon's last weapons, measured in the real game next to known ones. botassist goes on measuring in every zombie match, balance on or
+  off (`botassist_weapon_damage.txt`, at most 600 s per weapon). Until a weapon has 30 s measured its scale stays within 0.5-2.5.
+- A mod's gun is a weapon of its own (`weapon_mod:<id>`), with everything it does: bullets, both buttons, the special one, its aura and what its
+  script does. With a `balancedDamage` it's left as its author says.
 - The play data records the other people of the rooms hosted here too (play_record.inl, `[PlayData] Others=1`, a question of its own in the
   launcher): a file each (`play_<date>_<time>_<map>_p<N>.jsonl`), in which "me" is that person, so gen_trails.py and the rest read them as they
   are. No names. They're told in the match's chat 20 seconds before it starts; `/norecord` leaves them out and deletes their file, `/record`

@@ -107,7 +107,7 @@ static void PwOnDamage(void* victimPev, void* inflictor, void* attacker, float r
         return; // a team mate, no friendly fire
     std::string wpn, inf;
     if (aclient)
-        wpn = PwName(WbHeld((unsigned char*)PrivateOf(aed)).c_str());
+        wpn = PwName(WbKey((unsigned char*)PrivateOf(aed)).c_str());
     if (inflictor && inflictor != attacker && Readable(inflictor, 4))
         inf = PwName(String(*(int*)inflictor));
     std::string who = PrWho(aed), vs = !vclient ? "monster" : PwIsZombie(ved) ? "zombie" : "human";
@@ -178,7 +178,7 @@ static void PwFrame(float now, const std::vector<void*>& players)
             if (it != h.item)
             {
                 h.item = it;
-                h.wpn = it ? PwName(WbHeld(p).c_str()) : "";
+                h.wpn = it ? PwName(WbKey(p).c_str()) : "";
                 h.id = it ? *(int*)(it + PW_ITEM_ID) : 0;
                 h.clip = clip;
             }

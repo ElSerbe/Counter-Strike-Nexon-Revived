@@ -1,0 +1,18 @@
+; Nexon's last weapons (mods/nexon_weapons), measured with a player that fires them at real zombies, next to known guns: weapon,<key>,<group>,<damage a second>,<seconds>
+weapon,weapon_mod:transformgunadvex,40,2472,40
+weapon,weapon_mod:alterationammogunex,30,2224,40
+weapon,weapon_mod:frostbiteex,60,17353,40
+weapon,weapon_mod:frostbiteexle,60,12689,40
+weapon,weapon_mod:bak47buff,40,485,40
+weapon,weapon_mod:m95highelf,41,1639,40
+weapon,weapon_mod:k1ascorpion,30,2264,40
+weapon,weapon_mod:radiant,10,1207,40
+weapon,weapon_mod:radiantle,10,1034,40
+weapon,weapon_mod:deathcue,50,1174,40
+weapon,weapon_mod:roboarm1,50,453,40
+weapon,weapon_mod:roboarm2,50,1876,40
+weapon,weapon_mod:roboarm3,50,2442,60
+weapon,weapon_mod:blackwater1,60,1416,45
+weapon,weapon_mod:blackwater3,60,2724,40
+weapon,weapon_mod:viperfang2,110,2190,40
+weapon,weapon_mod:viperfang3,110,3539,40

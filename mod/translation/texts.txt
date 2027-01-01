@@ -5073,7 +5073,7 @@
 "Very hard (120%)"	""
 "Expert (130%)"	""
 "Weapon balance"	""
-"Weapon damage against zombies is evened out by weapon type: strong weapons do less, weak ones more. Your choice is remembered for your next rooms, one for the modes where people can be zombies (on at first) and one for those against monsters (off at first)."	""
+"Weapon damage against zombies is evened out by weapon type: strong weapons do less, weak ones more. In the scenarios every weapon also does more to enemies with more health, so that none is useless in the newer maps and the higher difficulties. Your choice is remembered for your next rooms, one for the modes where people can be zombies and one for those against monsters (on at first in all of them but Zombie Shelter)."	""
 "AI players' damage to zombies"	""
 "How much the weapons of the AI players hurt zombies. Lower it to leave more kills to the people."	""
 "All of it (100%)"	""
