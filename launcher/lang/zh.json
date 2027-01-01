@@ -197,6 +197,7 @@
  "Restarting the launcher with its new version...": "正在以新版本重启启动器...",
  "The game is already open.": "游戏已经打开了。",
  "The game still points at Nexon's servers. The launcher adds a block to the Windows hosts file that sends those addresses to this PC (127.0.0.1); Windows will ask for administrator rights.\n\nAdd it now?": "游戏仍指向 Nexon 的服务器。启动器会在 Windows 的 hosts 文件中添加一段内容，把这些地址指向这台电脑（127.0.0.1）；Windows 会请求管理员权限。\n\n现在添加吗？",
+ "Windows didn't let the launcher write the hosts file, not even with administrator rights. An antivirus that protects that file, or the file's own permissions, is the usual reason.\n\nThe game can be played without it: the mod's patches already send the game to this PC, and the block only keeps it from calling Nexon's other addresses (statistics and the like).\n\nPlay without it from now on?": "即使有管理员权限，Windows 也不允许启动器写入 hosts 文件。通常是因为杀毒软件保护了该文件，或者文件本身的权限有限制。\n\n没有它也可以玩：模组的补丁已经把游戏指向这台电脑，hosts 屏蔽只是阻止游戏访问 Nexon 的其他地址（统计之类）。\n\n以后不使用它直接开始游戏吗？",
  "The hosts block wasn't added.": "没有添加 hosts 屏蔽。",
  "Note: the shop and profile pictures aren't exported yet (the Store assets button). The game works without them.": "注意：商店和个人资料的图片尚未导出（“商店图片”按钮）。没有它们游戏也能正常运行。",
  "Wine/Proton: Steam isn't used yet": "Wine/Proton：暂不使用 Steam",

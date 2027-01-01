@@ -1768,13 +1768,21 @@ namespace CsnzLauncher
             // under Wine/Proton the prefix's hosts file isn't read: nothing to ask (Wine.cs)
             if (Wine.Running)
                 Log("Wine/Proton (" + Wine.Describe() + "): the hosts file, administrator rights and Windows display scaling aren't used.");
-            else if (!Hosts.HasBlock())
+            else if (!Hosts.HasBlock() && !settings.HostsSkipped)
             {
                 var answer = DarkBox.Show(this,
                     "The game still points at Nexon's servers. The launcher adds a block to the Windows hosts file that sends those addresses to this PC (127.0.0.1); Windows will ask for administrator rights.\n\nAdd it now?",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                if (answer != DialogResult.Yes || !await Run("hosts", () => { if (!Hosts.Run("add", Log)) throw new Exception("The hosts block wasn't added."); }))
+                if (answer != DialogResult.Yes || !await Run("hosts", () => { if (!Hosts.Run("add", Log) && !Hosts.Refused) throw new Exception("The hosts block wasn't added."); }))
                     return false;
+                if (Hosts.Refused)
+                {
+                    if (DarkBox.Show(this, "Windows didn't let the launcher write the hosts file, not even with administrator rights. An antivirus that protects that file, or the file's own permissions, is the usual reason.\n\nThe game can be played without it: the mod's patches already send the game to this PC, and the block only keeps it from calling Nexon's other addresses (statistics and the like).\n\nPlay without it from now on?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                        return false;
+                    settings.HostsSkipped = true;
+                    settings.Save();
+                    Log("The game starts without the hosts block. More > Add the hosts block tries again.");
+                }
             }
             await OfferPictures(true);
             await OfferPicturesRefresh(true);

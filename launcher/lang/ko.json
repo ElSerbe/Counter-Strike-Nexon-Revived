@@ -197,6 +197,7 @@
  "Restarting the launcher with its new version...": "새 버전으로 런처를 다시 시작하는 중...",
  "The game is already open.": "게임이 이미 열려 있습니다.",
  "The game still points at Nexon's servers. The launcher adds a block to the Windows hosts file that sends those addresses to this PC (127.0.0.1); Windows will ask for administrator rights.\n\nAdd it now?": "게임이 아직 Nexon 서버를 가리킵니다. 런처가 Windows의 hosts 파일에 그 주소들을 이 PC(127.0.0.1)로 보내는 블록을 추가합니다. Windows가 관리자 권한을 요청합니다.\n\n지금 추가할까요?",
+ "Windows didn't let the launcher write the hosts file, not even with administrator rights. An antivirus that protects that file, or the file's own permissions, is the usual reason.\n\nThe game can be played without it: the mod's patches already send the game to this PC, and the block only keeps it from calling Nexon's other addresses (statistics and the like).\n\nPlay without it from now on?": "관리자 권한으로도 Windows가 런처의 hosts 파일 쓰기를 허용하지 않았습니다. 보통 그 파일을 보호하는 백신이나 파일 자체의 권한이 원인입니다.\n\n없어도 플레이할 수 있습니다. 모드의 패치가 이미 게임을 이 PC로 연결하며, 이 차단은 게임이 Nexon의 다른 주소(통계 등)에 접속하는 것만 막습니다.\n\n앞으로 차단 없이 플레이할까요?",
  "The hosts block wasn't added.": "hosts 차단을 추가하지 않았습니다.",
  "Note: the shop and profile pictures aren't exported yet (the Store assets button). The game works without them.": "참고: 상점과 프로필 이미지가 아직 내보내지지 않았습니다(상점 이미지 버튼). 없어도 게임은 작동합니다.",
  "Wine/Proton: Steam isn't used yet": "Wine/Proton: 아직 Steam을 쓰지 않습니다",

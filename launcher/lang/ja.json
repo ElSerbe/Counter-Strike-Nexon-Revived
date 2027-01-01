@@ -197,6 +197,7 @@
  "Restarting the launcher with its new version...": "新しいバージョンでランチャーを再起動しています...",
  "The game is already open.": "ゲームはすでに開いています。",
  "The game still points at Nexon's servers. The launcher adds a block to the Windows hosts file that sends those addresses to this PC (127.0.0.1); Windows will ask for administrator rights.\n\nAdd it now?": "ゲームはまだ Nexon のサーバーを向いています。ランチャーは Windows の hosts ファイルに、それらのアドレスをこの PC（127.0.0.1）に向けるブロックを追加します。Windows が管理者権限を求めます。\n\n今追加しますか？",
+ "Windows didn't let the launcher write the hosts file, not even with administrator rights. An antivirus that protects that file, or the file's own permissions, is the usual reason.\n\nThe game can be played without it: the mod's patches already send the game to this PC, and the block only keeps it from calling Nexon's other addresses (statistics and the like).\n\nPlay without it from now on?": "管理者権限でも、Windows がランチャーによる hosts ファイルの書き込みを許可しませんでした。多くの場合、そのファイルを保護するウイルス対策ソフトか、ファイル自体のアクセス許可が原因です。\n\nなくてもプレイできます。MOD のパッチがすでにゲームをこの PC に接続させており、ブロックは Nexon の他のアドレス（統計など）への通信を防ぐだけです。\n\n今後はブロックなしでプレイしますか？",
  "The hosts block wasn't added.": "hosts ブロックは追加されませんでした。",
  "Note: the shop and profile pictures aren't exported yet (the Store assets button). The game works without them.": "注意：ショップとプロフィールの画像はまだ書き出されていません（「ショップ画像」ボタン）。なくてもゲームは動きます。",
  "Wine/Proton: Steam isn't used yet": "Wine/Proton：Steam はまだ使われません",

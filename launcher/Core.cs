@@ -66,6 +66,7 @@ namespace CsnzLauncher
         public bool MusicOff = false;       // More > the launcher music: never plays when true
         public bool PicturesAsked = false;  // the "extract the pictures?" question was shown once (yes or no): not again
         public string PicturesRefreshAsked = ""; // the mod version whose new shop items' pictures were offered (once per version)
+        public bool HostsSkipped;            // Windows didn't let the hosts file be written and the player said to play without the block (#452)
         public bool AntivirusInfoShown = false; // the antivirus explanation was shown on the first start (More shows it again)
         public bool AutoCheckUpdates = true; // GitHub is asked for a new release on start and every hour while open (More)
         public bool AutoUpdate = true;       // ...and a new release is installed by itself when nothing of ours runs (More)
@@ -792,6 +793,7 @@ namespace CsnzLauncher
         {
             try { return File.ReadAllText(HostsFile).Contains("# >>> CSNZ offline mod (begin)"); } catch { return false; }
         }
+        public static bool Refused; // the last Run was let in by the player, and the file couldn't be written
         const string Begin = "# >>> CSNZ offline mod (begin)", End = "# <<< CSNZ offline mod (end)";
 
         // The launcher starts itself again with administrator rights (Windows asks the player first) and "--hosts add"
@@ -804,6 +806,7 @@ namespace CsnzLauncher
                     "To block the other Nexon addresses too, add the lines of mod\\tools\\hosts_block.txt to Linux's /etc/hosts.");
                 return true;
             }
+            Refused = false;
             var psi = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath, "--hosts " + (action == "remove" ? "remove" : "add"))
             {
                 UseShellExecute = true,
@@ -816,6 +819,7 @@ namespace CsnzLauncher
                 {
                     p.WaitForExit();
                     log($"hosts file: {action} {(p.ExitCode == 0 ? "done" : "failed")}");
+                    Refused = p.ExitCode != 0;
                     return p.ExitCode == 0;
                 }
             }
