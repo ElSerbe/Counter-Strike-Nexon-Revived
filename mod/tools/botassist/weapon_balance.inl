@@ -3,7 +3,8 @@
 // Settings, AI Players page or /balance in the room's chat; on by default where people can be zombies; CSNZ_Server says it in /api/matchbots only for the
 // modes it applies to), the damage a human's weapon does to a zombie is scaled so that what it does in a second of a fight comes near
 // what its group should do ("@target" in botassist_balance.txt: its type, and fast or slow firing), between WeaponBalanceLeast (0.1) and
-// WeaponBalanceMost (12) times. WB_EVEN of the difference, not all of it: the better weapon stays the better one, two or three times and
+// WeaponBalanceMost (12; a melee weapon with its own measure WB_MELEE_PVE or WB_MELEE_PVP times that: a plain knife does 10 a second
+// where a good one does 1400, but one stab at the head takes it all at once) times. WB_EVEN of the difference, not all of it: the better weapon stays the better one, two or three times and
 // not a hundred. (Until 2027-01-01 the target was the top of each group, worked out from its own weapons, so the odd ones set it: pistols
 // did more than rifles; and the special weapons, the knives, 60 variants and Nexon's last weapons weren't in the table at all: a Soul
 // Reaper did 65 times an ordinary rifle's damage with the balance on.)
@@ -39,6 +40,7 @@ static int g_wbPeople = 1; // people and AI players alive in a scenario
 static std::vector<float> g_wbCommon; // healths past WB_BOSS_HP that ordinary zombies have in this map's grade: WB_CROWD alive at once with it
 static const int WB_CROWD = 4;
 static const int WB_EV_MAX_HEALTH = 0x1dc;
+static const float WB_MELEE_PVE = 4.0f, WB_MELEE_PVP = 2.0f;
 static const float WB_WINDOW = 5.0f, WB_PRIOR = 20.0f, WB_SURE = 30.0f, WB_SOFT_MIN = 0.5f, WB_SOFT_MAX = 2.5f,
                    WB_KEEP = 600.0f; // seconds of measures kept per weapon (older ones fade)
 static const float WB_SHOT_NOMINAL = 0.4f; // what a mod's shot does in a fight, of what its numbers say
@@ -59,6 +61,8 @@ struct WbRun // what a player has hit with in this stretch of WB_WINDOW seconds
     std::vector<std::string> keys;
 };
 static std::unordered_map<std::string, WbWeapon> g_wb;
+static std::unordered_map<int, std::string> g_wbMelee; // a melee weapon's item number -> its name in the table
+static const int WB_MELEE_ITEM = 0x215e; // the player's (a short)
 static std::unordered_map<void*, TakeDamageFn> g_wbOrig; // vtable -> its TakeDamage
 static WbRun g_wbRun[65];
 static std::unordered_map<int, float> g_wbTarget;                 // group -> the damage a second it's brought near to
@@ -88,6 +92,7 @@ static void WbLoad()
     g_wb.clear();
     g_wbTarget.clear();
     g_wbPlace.clear();
+    g_wbMelee.clear();
     if (FILE* f = fopen(WbFile("botassist_balance.txt").c_str(), "r"))
     {
         char line[256], key[128];
@@ -96,6 +101,11 @@ static void WbLoad()
         while (fgets(line, sizeof(line), f))
         {
             sure = 0;
+            if (sscanf(line, "@melee %d %127s", &group, key) == 2)
+            {
+                g_wbMelee[group] = key;
+                continue;
+            }
             if (line[0] == ';' || sscanf(line, "%127s %d %f %f", key, &group, &guess, &sure) < 3)
                 continue;
             if (!strcmp(key, "@target"))
@@ -181,9 +191,11 @@ static float CsFactor(void* self);
 static float CpShieldDamage(void* self, float damage); // custom_powers.inl
 
 // every weapon's scale from what the table says and what was measured here
+static bool WbZombieMonsterMode();
 static void WbCalc()
 {
     g_wbNeedCalc = false;
+    const float melee = WbZombieMonsterMode() ? WB_MELEE_PVE : WB_MELEE_PVP;
     for (auto& kv : g_wb)
     {
         WbWeapon& w = kv.second;
@@ -197,7 +209,8 @@ static void WbCalc()
         const float est = (float)((w.guess * before + w.dmg) / secs);
         const float sure = (float)(std::min)(1.0, (w.sure + w.secs) / WB_SURE);
         const float least = w.least > 0 ? (std::max)(cfg.wbMin, w.least) : WB_SOFT_MIN;
-        const float lo = least + (cfg.wbMin - least) * sure, hi = WB_SOFT_MAX + (cfg.wbMax - WB_SOFT_MAX) * sure;
+        const float lo = least + (cfg.wbMin - least) * sure, most = cfg.wbMax * (w.group / 10 == 11 && w.sure >= WB_SURE ? melee : 1.0f),
+                    hi = WB_SOFT_MAX + (most - WB_SOFT_MAX) * sure;
         w.scale = (std::max)(lo, (std::min)(hi, WbEven(w.group, est)));
     }
 }
@@ -228,7 +241,9 @@ static std::string WbHeld(unsigned char* player)
 }
 
 // what the balance knows it by: the same, but for the melee weapons, which are all of the class weapon_knife: the name of the model the
-// others see in the hand ("p_katana.mdl"; some have one for each of their shapes, "_a", "_b"...)
+// others see in the hand ("p_katana.mdl"; some have one for each of their shapes, "_a", "_b"...). When the model isn't called as the
+// weapon (Crow-9's p_crow9a, the six Murasame's p_murasame, SfSword's p_sfsword_on) or is another one's too (Zombie Hero Classic's), the
+// number of the melee weapon the player has says it.
 static std::string WbKey(unsigned char* player)
 {
     std::string s = WbHeld(player);
@@ -242,8 +257,17 @@ static std::string WbKey(unsigned char* player)
     std::string own = "weapon_" + std::string(name + 2, strcspn(name + 2, "."));
     for (auto& ch : own)
         ch = (char)tolower(ch);
+    auto item = g_wbMelee.end();
+    if (Readable(player + WB_MELEE_ITEM, 2))
+        item = g_wbMelee.find(*(unsigned short*)(player + WB_MELEE_ITEM));
+    // (not when the model is another weapon's: that number may be of the one before)
+    if (item != g_wbMelee.end() && g_wb.count(item->second) && (!g_wb.count(own) || !own.compare(0, 11, item->second, 0, 11)))
+        return item->second;
     if (!g_wb.count(own) && own.size() > 9 && own[own.size() - 2] == '_' && g_wb.count(own.substr(0, own.size() - 2)))
         own.resize(own.size() - 2);
+    for (size_t n = own.size(); !g_wb.count(own) && --n >= 11;)
+        if (g_wb.count(own.substr(0, n)))
+            own.resize(n);
     return own;
 }
 
@@ -869,6 +893,9 @@ static void WbFrame()
                 Log("weapon balance: %d zombies of %.0f health at once: ordinary ones here, not bosses", b.second, b.first);
             }
     }
+    static int calcLevel = -1;
+    if (calcLevel != g_nav.level) // (the melee weapons' limit goes by the mode, and the clock begins again with each map)
+        calcLevel = g_nav.level, g_wbNeedCalc = true, g_wbNextCalc = 0;
     if (g_wbNeedCalc && now >= g_wbNextCalc)
     {
         g_wbNextCalc = now + 10.0f;

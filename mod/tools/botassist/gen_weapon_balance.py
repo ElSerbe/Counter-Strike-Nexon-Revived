@@ -11,6 +11,7 @@
 - The damage a second comes from weapon_measures.csv (gen_weapon_measures.py: the players' recordings). For what nobody has used enough,
   from the shop's numbers, by how these foretell the measured ones in each type (the typical error is x1.8): zombie_damage times the shots
   a second of the FiringSpeed bar. The two are mixed by the seconds measured (SHOP_SECONDS).
+- The melee weapons come from weapon_measures_melee.csv, each measured in the real game (gen_melee_measures.py).
 - Nexon's last weapons (mods/nexon_weapons) come from weapon_measures_new.csv, measured in the real game by firing them at
   zombies next to weapons already known.
 
@@ -25,8 +26,10 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "..", "server", "CSNZ_Server", "bin", "Data")
 SKIP = re.compile(r"^(vxl|zhe|standalone|zsh_|zbs|monkeywpnset|hand|dummy|cartfrag|huntgrenade)|toolbox|firstaid|hero|grenade|shelter", re.I)
-# Counter-Strike's own weapons whose entity isn't named after the item
-ALIASES = {"elites": "weapon_elite", "deserteagle": "weapon_deagle", "usp45": "weapon_usp"}
+# the other shape of a weapon that has two (SCAR light and heavy...): an entity and a number of its own, no item -> the number of the one sold
+SHAPES = {32: 31, 34: 33, 37: 36, 92: 91, 94: 93, 143: 142, 645: 644}
+# special weapons the shop gives no figures of (the others without them are thrown or worn)
+SPECIALS = ("at4", "bunkerbuster", "divinetitan", "divinetitanex", "sfturret", "wolfpack")
 MELEE = {"defaultknife": "weapon_knife"}
 COL_DAMAGE, COL_RATE, COL_ZOMBIE_DAMAGE = 21, 24, 49
 
@@ -67,9 +70,15 @@ def measures(name):
     return weapons, places
 
 
+def entities():
+    with open(os.path.join(HERE, "weapon_entities.csv"), encoding="ascii") as f:
+        return {int(r[0]): r[1] for r in csv.reader(line for line in f if line[0] != ";")}
+
+
 def main():
+    entity = entities()  # (an item isn't always called as its entity: SCAR is weapon_scarl, buffak weapon_buffak47)
     seen, places = measures("weapon_measures.csv")
-    items, by_id = {}, {}
+    items, by_id, melee = {}, {}, {}
     with open(os.path.join(DATA, "Item.csv"), encoding="latin1") as f:
         for row in csv.reader(f):
             if not row or not row[0].isdigit() or len(row) <= COL_ZOMBIE_DAMAGE:
@@ -79,21 +88,35 @@ def main():
                 continue
             low = res.lower()
             if cat == "11":
+                melee[int(row[0])] = MELEE.get(low, "weapon_" + low)
                 items.setdefault(MELEE.get(low, "weapon_" + low), (110, 0.0, row[1].strip()))
                 continue
             if cls != "Equipment" or cat not in ("1", "2", "3", "4", "5", "6"):
                 continue
             rate, hit = biggest(row[COL_RATE]), biggest(row[COL_ZOMBIE_DAMAGE]) or biggest(row[COL_DAMAGE])
-            if cat == "6" and hit <= 0:
+            if cat == "6" and hit <= 0 and low not in SPECIALS:
                 continue  # thrown or worn
             gap = interval(rate)
             entry = (int(cat) * 10 + (1 if gap >= SLOW else 0), hit / gap, row[1].strip())
-            items.setdefault(ALIASES.get(low, "weapon_" + low), entry)
+            number = int(row[5]) if row[5].strip().isdigit() else 0
+            items.setdefault(entity.get(number, "weapon_" + low), entry)
+            if "weapon_" + low in entity.values():  # (weapon_ak47l and weapon_ak47l2: the same one for two modes)
+                items.setdefault("weapon_" + low, entry)
             by_id.setdefault(row[5].strip(), entry)
+    for number, sold in SHAPES.items():
+        if str(sold) in by_id:
+            items.setdefault(entity[number], by_id[str(sold)])
     # the variants the recordings know by a class of their own (weapon_mg3xmas): what they are, by their in-game number
     for w, (number, _, _) in seen.items():
         if w.startswith("weapon_") and w not in items and not SKIP.search(w[7:]) and w != "weapon_knife" and number in by_id:
             items[w] = by_id[number]
+    if os.path.exists(os.path.join(HERE, "weapon_measures_few.csv")): # guns nobody used much: fired in the real game, worth a minute
+        for w, (group, d, secs) in measures("weapon_measures_few.csv")[0].items():
+            if w in seen:
+                g, was, t = seen[w]
+                seen[w] = (g, math.exp((math.log(was) * t + math.log(d) * secs) / (t + secs)), t + secs)
+            elif w in items: # in no recording at all
+                seen[w] = (group, d, secs)
     # how the shop's numbers foretell the measured ones, type by type
     line = {}
     for kind in range(1, 7):
@@ -114,17 +137,23 @@ def main():
         rows[w] = (g, math.exp(guess), min(secs, SURE), name)
     for w, (group, d, secs) in measures("weapon_measures_new.csv")[0].items():
         rows[w] = (int(group), d, min(secs, SURE), "Nexon's last weapons")
+    if os.path.exists(os.path.join(HERE, "weapon_measures_melee.csv")): # (gen_melee_measures.py)
+        for w, (group, d, secs) in measures("weapon_measures_melee.csv")[0].items():
+            rows[w] = (int(group), d, min(secs, SURE), rows[w][3] if w in rows else "")
     with open(os.path.join(HERE, "botassist_balance.txt"), "w", encoding="ascii", errors="replace") as f:
         f.write("; weapon balance (zombie modes, the room's option): <class name> <group> <damage a second> <seconds measured> ; <item>\n")
         f.write("; group = type * 10 + 1 for slow guns (1 pistol, 2 shotgun, 3 SMG, 4 rifle, 5 machine gun, 6 special, 11 melee)\n")
         f.write("; @target <group> <damage a second it's brought near to>; @mode <mode> <person> <AI player>: times what it does in Zombie Hero\n")
         f.write("; generated by gen_weapon_balance.py; botassist goes on measuring in every match\n")
+        f.write("; @melee <item number> <class name>: which one of them a player has in hand (they're all weapon_knife for the game)\n")
         for g, t in sorted(TARGET.items()):
             f.write(f"@target {g} {t}\n")
         for m, p in sorted(places.items()):
             # (few seconds of a person in a mode say little: then by what the AI players do there, twice)
             me = p.get(1, min(1.5, 2 * p.get(0, 0.5)))
             f.write(f"@mode {m} {max(me, 0.25):.2f} {p.get(0, me / 2):.2f}\n")
+        for number, w in sorted(melee.items()):
+            f.write(f"@melee {number} {w}\n")
         for key, (group, dps, secs, name) in sorted(rows.items()):
             f.write(f"{key} {group} {dps:.0f} {secs:.0f} ; {name}\n")
     groups = {}
