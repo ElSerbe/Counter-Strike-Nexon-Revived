@@ -119,6 +119,28 @@ static void GuardGameUiRandomMap(HMODULE gameUi)
     Log("GameUI: the random map pick survives a mode with no map for the room's size");
 }
 
+// ---------------------------------------------------------------- GameUI: the parts on a weapon's hover card (#409)
+// The card that comes up over a weapon of the inventory has two places for parts, always empty. They aren't the parts it has on: it's
+// CTooltipPartsPreference, the ones most people put on that weapon (Item's vfunc 0x1a8, field +0x80), which Nexon's servers counted.
+// Nobody sends that here, so it asks for the weapon's own (vfunc 0x1a0, field +0x78: what the inventory's cells draw): one byte.
+static const DWORD GAMEUI_CARD_PARTS = 0x10492d26;
+
+static void ShowGameUiCardParts(HMODULE gameUi)
+{
+    unsigned char* site = (unsigned char*)(GAMEUI_CARD_PARTS + (DWORD)gameUi - 0x10000000);
+    static const unsigned char code[] = { 0x8b, 0x91, 0xa8, 0x01, 0x00, 0x00 }; // mov edx, [ecx + 0x1a8]
+    DWORD old;
+    if (!Readable(site, sizeof(code)) || memcmp(site, code, sizeof(code)) || !VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old))
+    {
+        Log("GameUI: unexpected code in the weapons' hover card: its parts stay empty");
+        return;
+    }
+    site[2] = 0xa0;
+    VirtualProtect(site, 6, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, 6);
+    Log("GameUI: a weapon's hover card shows the parts it has on");
+}
+
 // ---------------------------------------------------------------- GameUI: the second Sonya's Secret Box
 // The game crashed after choosing a card of Sonya's Secret Box (#275, #294, crash dump: a call through text, 0x656d6568, from
 // 0x103362c3). RewardItemPopupMgr keeps every window of cards (CHiddenItemAcceptDlg) in a list (+0xb4 begin, +0xb8 end; pushed at

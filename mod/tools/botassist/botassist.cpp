@@ -12110,6 +12110,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookShopPoses(ui);
             GuardGameUiRandomMap(ui);
             GuardGameUiCards(ui);
+            ShowGameUiCardParts(ui);
             GuardGameUiTransfer(ui);
             GuardGameUiNoMaps(ui); // missing_records.inl
             HookTaskbarButton(GAMEUI_VIP_PAGE, GAMEUI_VIP_RETURN, (void*)VipStub, &g_vipReturn, "VIP");
