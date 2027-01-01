@@ -141,6 +141,49 @@ static void ShowGameUiCardParts(HMODULE gameUi)
     Log("GameUI: a weapon's hover card shows the parts it has on");
 }
 
+// ---------------------------------------------------------------- GameUI: choosing a recipe of Craft's Fusion tab (#410)
+// A double click on a recipe (Awakening Gear into the Class Awakening materials) did nothing: no materials, "0 / 0". The right list's
+// two handlers (0x1054dfa0, 0x105411d0) ask the inventory for the thing in the place numbered as the chosen row before they hand it to
+// the left side (0x10541550). That's right in the other tabs, whose rows are things you own, but in this one the row's number is the
+// recipe's, and there's nothing in that place. While the Fusion panel (left side +0x160) is the one on show the answer is yes:
+// 0x10541550 looks the recipe up by itself.
+static const DWORD GAMEUI_CRAFT_LOOKUPS[] = { 0x1054dfe9, 0x10541206 }, GAMEUI_CRAFT_ROOT = 0x10b8aac0;
+static DWORD g_craftRoot = 0;
+
+static DWORD __fastcall CraftRowExists(DWORD inventory, void*, int row)
+{
+    DWORD item = ((DWORD(__thiscall*)(DWORD, int))*(DWORD*)(*(DWORD*)inventory + 0x28))(inventory, row);
+    if (item)
+        return item;
+    DWORD root = *(DWORD*)g_craftRoot, left = root ? *(DWORD*)(root + 0x140) : 0, fusion = left ? *(DWORD*)(left + 0x160) : 0;
+    return fusion && ((unsigned char(__thiscall*)(DWORD))*(DWORD*)(*(DWORD*)fusion + 0xb0))(fusion); // IsVisible
+}
+
+static void FixGameUiFusion(HMODULE gameUi)
+{
+    DWORD delta = (DWORD)gameUi - 0x10000000, old;
+    static const unsigned char code[] = { 0x8b, 0x51, 0x28, 0x8b, 0xce, 0xff, 0xd2 }; // mov edx, [ecx + 0x28]; mov ecx, esi; call edx
+    for (DWORD at : GAMEUI_CRAFT_LOOKUPS)
+        if (!Readable((void*)(at + delta), sizeof(code)) || memcmp((void*)(at + delta), code, sizeof(code)))
+        {
+            Log("GameUI: unexpected code in Craft's list at 0x%08x: the Fusion tab stays as it is", at);
+            return;
+        }
+    g_craftRoot = GAMEUI_CRAFT_ROOT + delta;
+    for (DWORD at : GAMEUI_CRAFT_LOOKUPS)
+    {
+        unsigned char* p = (unsigned char*)(at + delta);
+        if (!VirtualProtect(p, 7, PAGE_EXECUTE_READWRITE, &old))
+            continue;
+        p[0] = 0x8b, p[1] = 0xce; // mov ecx, esi
+        p[2] = 0xe8;
+        *(int*)(p + 3) = (int)((unsigned char*)CraftRowExists - (p + 7));
+        VirtualProtect(p, 7, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), p, 7);
+    }
+    Log("GameUI: a double click chooses a recipe in Craft's Fusion tab");
+}
+
 // ---------------------------------------------------------------- GameUI: the second Sonya's Secret Box
 // The game crashed after choosing a card of Sonya's Secret Box (#275, #294, crash dump: a call through text, 0x656d6568, from
 // 0x103362c3). RewardItemPopupMgr keeps every window of cards (CHiddenItemAcceptDlg) in a list (+0xb4 begin, +0xb8 end; pushed at
