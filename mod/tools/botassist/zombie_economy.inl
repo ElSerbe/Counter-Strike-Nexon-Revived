@@ -10,9 +10,11 @@
 //    buy menu follow, UpdateClientData sends it when it changes).
 //  - the bots pay too: classic_economy.inl picks what their wallet pays (EcoMoney points at it here).
 // Earned (x economyRewards %): humans, ZE_DAMAGE_PAY for every ZE_DAMAGE_STEP of damage to zombies and ZE_KILL a zombie
-// killed; zombies, ZE_INFECT a human infected or killed; and at the round's end ZE_WIN the winning side, ZE_LOSE the other.
+// killed, more or less by the weapon that did it (ZeKillPay: as in Counter-Strike, what's harder to kill with pays more), and ZE_ASSIST
+// whoever had taken ZE_ASSIST_PART of its health or more (Discord, 2026-12-31); zombies, ZE_INFECT a human infected or killed; and at the round's end ZE_WIN the winning side, ZE_LOSE the other.
 static const DWORD MP_ADD_ACCOUNT = 0x114b0560, MP_ZE_GET_MONEY = 0x114b76d0, MP_ZE_SET_MONEY = 0x114cce40;
-static const int ZE_DAMAGE_STEP = 250, ZE_DAMAGE_PAY = 50, ZE_KILL = 500, ZE_INFECT = 700, ZE_WIN = 2500, ZE_LOSE = 1200;
+static const int ZE_DAMAGE_STEP = 250, ZE_DAMAGE_PAY = 50, ZE_KILL = 500, ZE_ASSIST = 200, ZE_INFECT = 700, ZE_WIN = 2500, ZE_LOSE = 1200;
+static const float ZE_ASSIST_PART = 0.2f;
 static const int ZE_PURCHASE_MAX = 30000; // (a bigger "purchase" is the game emptying the account before a new life)
 
 struct ZeWallet
@@ -23,6 +25,7 @@ struct ZeWallet
     void* lastHit = nullptr; // the zombie that hit it last, and when
     float lastHitAt = -100;
     int earned = 0; // since it was last told
+    std::vector<std::pair<void*, float>> hurt; // a zombie: who has damaged it in this life, and how much
 };
 static std::unordered_map<void*, ZeWallet> g_zeWallets; // by edict
 typedef void(__fastcall* ZeAddFn)(void* player, void* edx, int amount, int silent);
@@ -55,6 +58,23 @@ static ZeWallet& ZeWalletOf(void* e)
 
 // classic_economy.inl: where a bot's money is
 static int* ZeMoney(void* e) { return ZeOn() ? &ZeWalletOf(e).money : nullptr; }
+
+static int WbGroupHeld(void* e); // weapon_balance.inl: type * 10 + 1 for slow guns, 0 when it isn't known
+static int ZeKillPay(void* by)
+{
+    int group = WbGroupHeld(by);
+    switch (group / 10)
+    {
+    case 1: return 750;  // pistols
+    case 2:
+    case 3: return 600;  // shotguns, submachine guns
+    case 4: return group == 41 ? 400 : ZE_KILL; // snipers, rifles
+    case 5: return 400;  // machine guns
+    case 6: return 300;  // special weapons
+    case 11: return 1500; // melee
+    }
+    return ZE_KILL;
+}
 
 static void ZeEarn(void* e, int amount)
 {
@@ -110,15 +130,30 @@ static void ZeOnDamage(void* victimPev, void* attackerPev, float before)
         return;
     float after = (std::max)(0.0f, F<float>(Vars(victim), EV_HEALTH));
     ZeWallet& w = ZeWalletOf(by);
-    w.damage += (std::max)(0.0f, before - after);
+    const float did = (std::max)(0.0f, before - after);
+    w.damage += did;
+    auto& hurt = ZeWalletOf(victim).hurt;
+    auto mine = std::find_if(hurt.begin(), hurt.end(), [&](const std::pair<void*, float>& h) { return h.first == by; });
+    if (mine == hurt.end())
+        hurt.push_back({ by, did });
+    else
+        mine->second += did;
     int steps = (int)(w.damage / ZE_DAMAGE_STEP);
     if (steps > 0)
     {
         w.damage -= steps * (float)ZE_DAMAGE_STEP;
         ZeEarn(by, steps * ZE_DAMAGE_PAY);
     }
-    if (after <= 0)
-        ZeEarn(by, ZE_KILL);
+    if (after > 0)
+        return;
+    ZeEarn(by, ZeKillPay(by));
+    float all = 0;
+    for (auto& h : hurt)
+        all += h.second;
+    for (auto& h : hurt)
+        if (h.first != by && h.second >= all * ZE_ASSIST_PART && g_zeWallets.count(h.first))
+            ZeEarn(h.first, ZE_ASSIST);
+    hurt.clear();
 }
 
 static void SafeZeOnDamage(void* victimPev, void* attackerPev, float before)
@@ -198,6 +233,8 @@ static void ZeFrame()
             w.lastHit = nullptr;
             ZeEarn(by, ZE_INFECT); // (already in the map: no rehash under `w`)
         }
+        if (!w.hurt.empty() && (!alive || !zombie || !w.alive))
+            w.hurt.clear();
         w.zombie = zombie, w.alive = alive;
         if (get(p) != w.money)
             set(p, w.money);

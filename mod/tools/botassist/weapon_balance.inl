@@ -261,6 +261,16 @@ static float WbLift(float health)
 }
 
 // the damage of one hit, measured and (balance on) scaled
+// zombie_economy.inl: the kind of what's in a player's hand
+static int WbGroupHeld(void* e)
+{
+    unsigned char* p = (unsigned char*)PrivateOf(e);
+    if (!p || !Readable(p, 0x2170))
+        return 0;
+    auto it = g_wb.find(WbKey(p));
+    return it != g_wb.end() ? it->second.group : 0;
+}
+
 static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
 {
     if (g_prismReferenceDamage)

@@ -363,7 +363,8 @@ the Rift Exchange change their stock every six hours (0:00, 6:00, 12:00 and 18:0
 for 500 to 4,000 medals. You can hold up to 20,000 medals.
 
 **Economy in the zombie modes** (new, please report how it goes): off by default, in **Extra Settings**. Weapons cost their
-price there: you choose the starting money, the limit and how much damage, kills, infections and rounds pay. The bots pay too.
+price there: you choose the starting money, the limit and how much damage, kills, assists, infections and rounds pay. A kill pays
+more with a weapon that's harder to kill with. The bots pay too.
 
 **Big heads** in **Extra Settings**, in any mode.
 
