@@ -185,7 +185,7 @@ static void VtSwitch()
 
 static void VtTurn(unsigned char* cmd)
 {
-    if (!cmd || !g_vtAt || (int)(GetTickCount() - g_vtAt) > 250 || !Vc().shoulder)
+    if (!cmd || !g_vtAt || (int)(GetTickCount() - g_vtAt) > 250) // (from behind the head too: it's 12 u higher than the eyes, #425)
         return;
     float *angles = (float*)(cmd + 4), out[2], was = angles[1];
     if (!(fabsf(angles[0]) <= 90) || !VtAim(angles, out))
