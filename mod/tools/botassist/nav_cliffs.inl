@@ -6,6 +6,30 @@
 // and so is what's in water (a swimmer does come out).
 static const float NC_DEEP = 24.0f, NC_UP = 58.0f, NC_MOST = 130.0f, NC_STEEP = 1.2f;
 
+static const float NC_LONG = 150.0f; // (a deeper area than NC_DEEP can be steep stairs: there the floor itself is looked at)
+
+// whether the floor goes up as a wall does somewhere between two points of an area (Rendezvous 2's pit: 70 u in the middle of 48).
+// What can be broken doesn't count: the way opens with it
+static bool NavWallBetween(const float* from, const float* at, float low, float high)
+{
+    const float dx = at[0] - from[0], dy = at[1] - from[1], len = sqrtf(dx * dx + dy * dy);
+    float last = low;
+    for (float d = 1; d < len; d += 3)
+    {
+        V3 top = { from[0] + dx * d / len, from[1] + dy * d / len, high + 24 };
+        TraceResult tr;
+        Trace(top, { top.x, top.y, low - 20 }, nullptr, 1, tr);
+        if (tr.fStartSolid || tr.flFraction >= 1)
+            continue;
+        if (tr.pHit && Vars(tr.pHit) && F<float>(Vars(tr.pHit), 0x190) != 0) // (takedamage)
+            return false;
+        if (tr.vecEndPos[2] - last > NC_UP)
+            return true;
+        last = tr.vecEndPos[2];
+    }
+    return false;
+}
+
 static int NavCliffScan()
 {
     int closed = 0;
@@ -19,7 +43,7 @@ static int NavCliffScan()
         {
             const int across = dir == 0 || dir == 2 ? 1 : 0, along = 1 - across;
             const float deep = a.hi[across] - a.lo[across];
-            if (deep > NC_DEEP || a.adj[dir].empty() || a.adj[(dir + 2) % 4].empty())
+            if (deep > NC_LONG || a.adj[dir].empty() || a.adj[(dir + 2) % 4].empty())
                 continue;
             const bool toLow = dir == 0 || dir == 3; // north and west: the low end of its axis
             for (int j : a.adj[dir])
@@ -32,7 +56,7 @@ static int NavCliffScan()
                 at[across] = toLow ? a.lo[across] : a.hi[across];
                 from[across] = toLow ? a.hi[across] : a.lo[across];
                 float high = AreaZ(a, at[0], at[1]), low = AreaZ(a, from[0], from[1]), up = high - low;
-                if (up <= NC_UP || up > NC_MOST || up <= deep * NC_STEEP)
+                if (up <= NC_UP || up > NC_MOST || (deep <= NC_DEEP ? up <= deep * NC_STEEP : !NavWallBetween(from, at, low, high)))
                     continue;
                 bool ladder = false;
                 for (const NavLadder& l : g_ladders)

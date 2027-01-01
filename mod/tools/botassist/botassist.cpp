@@ -1211,7 +1211,26 @@ static void NavLinksThrough(void* ent, Fn fn)
 }
 
 // those links, blocked for the rest of the map. report: one line for it (the map-load scan reports them all in one).
-static bool FyLinkFree(void* ent, int from, int dir, int to); // modes/fight_yard.inl
+// is the way from an area to the next one clear of `ent` (something that never moves)? Its box isn't its shape: dm_gallery has one func_wall
+// with pieces all over the map (284 links, nearly all of it), and Rendezvous 2's closed 19479 links of a mesh of 4930 areas, so the bots
+// had no way that wasn't "closed" and walked as if there was no mesh. Here its real shape is asked, for a crouched body 32 wide
+static bool NavLinkFree(void* ent, int from, int dir, int to)
+{
+    if (!g_TraceModel)
+        return false;
+    V3 p[3] = { g_nav.areas[from].center, Portal(from, dir, to), g_nav.areas[to].center };
+    for (int k = 0; k < 2; k++)
+    {
+        float a[3] = { p[k].x, p[k].y, p[k].z + 38.0f }, b[3] = { p[k + 1].x, p[k + 1].y, p[k + 1].z + 38.0f };
+        TraceResult tr;
+        memset(&tr, 0, sizeof(tr));
+        tr.flFraction = 1.0f;
+        g_TraceModel(a, b, 3, ent, &tr); // (3: the crouched hull)
+        if (tr.fStartSolid || tr.fAllSolid || tr.flFraction < 0.99f)
+            return false;
+    }
+    return true;
+}
 static int NavBlockFixed(void* ent, bool report = true)
 {
     if (!g_navFixedDone.insert(ent).second)
@@ -1221,8 +1240,8 @@ static int NavBlockFixed(void* ent, bool report = true)
         g_navFixedFrom.resize(g_nav.areas.size(), 0); // (the ladders' areas come after: what's closed already stays so)
     int added = 0;
     NavLinksThrough(ent, [&](int i, int dir, int j) {
-        if (FyLinkFree(ent, i, dir, j))
-            return; // (Fight Yard: in its box, but not in its way)
+        if (NavLinkFree(ent, i, dir, j))
+            return; // (in its box, but not in its way)
         if (g_navFixed.insert({ i, j }).second)
             added++;
         g_navFixedFrom[i] = 1;
@@ -1980,9 +1999,11 @@ template <class Fn> static bool RouteDanger(V3 from, V3 to, Fn danger, V3& where
     return false;
 }
 
+static float g_pathCost = 0; // of the last search: NAV_BLOCK_COST or more, it goes through something closed (there's no other way)
 static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
 {
     out.clear();
+    g_pathCost = 0;
     g_pathFlagsOut.clear();
     int start = g_navSwimStart >= 0 ? g_navSwimStart : AreaAt(from), goal = AreaAt(to);
     if (start < 0 || goal < 0)
@@ -2125,6 +2146,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
         });
     }
     bool reached = parent[goal] >= 0;
+    g_pathCost = reached ? cost[goal] : 1e9f;
     if (!reached)
     {
         if (!cut && open.empty())

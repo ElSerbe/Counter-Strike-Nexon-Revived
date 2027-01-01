@@ -3,12 +3,14 @@
 ; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
 ; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
 vantage 391 692 96 16 89
+vantage 89 -190 0 14 78
 vantage 1115 -171 0 6 27
-vantage -100 129 0 4 15
+vantage -100 129 0 6 35
 vantage -31 -95 216 4 11
 vantage -15 -692 102 3 11
 vantage 972 120 0 3 10
-vantage 89 -190 0 3 23
+vantage 686 -88 0 3 7
+vantage 375 -153 0 2 13
 vantage 690 616 0 1 8
 vantage 1471 -96 0 1 7
 vantage 97 -339 216 1 5

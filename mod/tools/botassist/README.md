@@ -1405,7 +1405,7 @@ fixed spots, builds planned, sent, done or refused, unreachable resources, order
 - `nav_restore` renames the file to `.old` and restarts.
 - Drawn links (`wp_help` in game), `Bin/botassist_nav/<map>.links`: `point x y z` lines (feet, numbered from 0 in order),
   then `link a b walk|jump|crouch|ladder|drop [oneway]`. `wall x y z`: the mesh's area there is something in the way
-  (an invisible block), nobody is sent into it. Climbs nobody can make are closed by themselves in every map (`nav_cliffs.inl`). `wp_add [kind] [oneway]` adds a point at your feet and, with a kind
+  (an invisible block), nobody is sent into it. Climbs nobody can make are closed by themselves in every map (`nav_cliffs.inl`). A `func_wall` closes only the links its real shape stands across (`NavLinkFree`): by its box, Rendezvous 2 lost 19479 of them. `wp_add [kind] [oneway]` adds a point at your feet and, with a kind
   (`link`: guessed from the height: up 18-64 jump, more ladder, down more than 64 drop), joins it from the point added before;
   `wp_link [a b] [kind] [oneway]` (no numbers: the last two added), `wp_unlink`, `wp_del [n]` (none: nearest within 256),
   `wp_list` (20 nearest, with their links), `wp_clear` (to `.old`), `wp_show` (beams every second: posts for points, lines

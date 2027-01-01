@@ -10,6 +10,15 @@
 // the bots ahead of them) brings nobody back. (The orders menu's "Bring the bots to me" does it at once, for all of them.)
 // botassist.ini ScenarioLeftBehind=0 turns it off.
 static const float LB_WAIT = 25.0f, LB_CIRCLE = 260.0f, LB_FAR = 1000.0f, LB_CALM = 500.0f, LB_EACH = 0.7f, LB_IDLE = 40.0f;
+// Nearer than LB_FAR too, from LB_NEAR on, when there's no way up to that person (Rendezvous 2's lift shaft: whoever fell in it stood
+// under its ladder, 70 u over the floor, for the rest of the match: the worst place of the logs of 2026-12-31)
+static const float LB_NEAR = 300.0f;
+
+static bool LbNoWay(V3 from, V3 to)
+{
+    std::vector<V3> path;
+    return !FindPath(from, to, path, false) || g_pathCost >= NAV_BLOCK_COST;
+}
 
 struct LbBot
 {
@@ -87,7 +96,7 @@ static void LeftBehindFrame()
         for (void* p : people)
             if (TeamOf(p) == TeamOf(b.edict) && Len(Origin(p) - pos) < d)
                 d = Len(Origin(p) - pos), person = p;
-        if (l.edict != b.edict || !Alive(b.edict) || !person || d < LB_FAR || b.order == ORDER_HOLD || Len(pos - l.at) > LB_CIRCLE ||
+        if (l.edict != b.edict || !Alive(b.edict) || !person || d < LB_NEAR || b.order == ORDER_HOLD || Len(pos - l.at) > LB_CIRCLE ||
             now < l.since)
         {
             l.edict = b.edict, l.at = pos, l.since = now;
@@ -95,6 +104,11 @@ static void LeftBehindFrame()
         }
         if (moved || now - l.since < LB_WAIT)
             continue;
+        if (d < LB_FAR && !LbNoWay(pos, Origin(person)))
+        {
+            l.since = now;
+            continue;
+        }
         unsigned char* v = Vars(person);
         if (!(F<int>(v, EV_FLAGS) & 0x200) || F<int>(v, 0x1f0) > 1 || fabsf(F<float>(v, EV_VELOCITY + 8)) > 10.0f)
             continue; // (in the air, on a ladder, swimming)

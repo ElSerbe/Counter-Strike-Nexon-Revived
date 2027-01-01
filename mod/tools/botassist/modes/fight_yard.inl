@@ -453,28 +453,6 @@ static void FyNewMap()
         g_roomOpts.buyZones ? "on" : "off");
 }
 
-// is the way from an area to the next one clear of `ent` (something that never moves)? The mesh closes every link through its
-// box (NavBlockFixed), and dm_gallery has one func_wall with pieces all over the map: 284 links closed, nearly all of it, and
-// the bots went the few ways left through the same doors. Here its real shape is asked, for a body 32 wide. Only in this
-// mode: the others keep the mesh they were tuned on
-static bool FyLinkFree(void* ent, int from, int dir, int to)
-{
-    if (GameMode() != MODE_FY || !g_TraceModel)
-        return false;
-    V3 p[3] = { g_nav.areas[from].center, Portal(from, dir, to), g_nav.areas[to].center };
-    for (int k = 0; k < 2; k++)
-    {
-        float a[3] = { p[k].x, p[k].y, p[k].z + 38.0f }, b[3] = { p[k + 1].x, p[k + 1].y, p[k + 1].z + 38.0f };
-        TraceResult tr;
-        memset(&tr, 0, sizeof(tr));
-        tr.flFraction = 1.0f;
-        g_TraceModel(a, b, HULL_DUCK, ent, &tr);
-        if (tr.fStartSolid || tr.fAllSolid || tr.flFraction < 0.99f)
-            return false;
-    }
-    return true;
-}
-
 // how long the waits are: 1 the first 15 s of the round, none from 45 s on; shorter when the other side is half of theirs
 static float FyPatience(int team, float now)
 {
