@@ -9,7 +9,8 @@
 //     where it was going and by the teammates; it goes on till there's air again. How near they may come: by its gun (CF_BACK), its
 //     personality, and more with the gun empty. Who holds a position steps round it, not away from it (CF_HOLD)
 //   - CfHands: an empty gun is reloaded at once (the trigger held kept it empty), with a zombie on it the pistol comes out and the
-//     main gun back after, and a gun that's low is filled while nothing is near
+//     main gun back after, and a gun that's low is filled while nothing is near. With no magazines left either, it buys them
+//     (CfAmmo), as a person does in the middle of a wave: nobody did, and who ran out stood with an empty gun till the next round
 // Not for: who has a saw or a flame (close_guns.inl), flying ones, the ones ordered to run somewhere.
 static const float CF_BACK[WT_KINDS] = { 300, 170, 240, 320, 420, 340, 300 }; // none, shotgun, SMG, rifle, sniper, machine gun, pistol
 static const float CF_CROWD = 350.0f;   // three this close are a crowd: away from them at any distance of the nearest
@@ -33,7 +34,7 @@ struct CfBot
     int level = -1;
     float at = 0, next = 0, until = 0, yaw = 0, scale = 1;
     bool on = false;
-    float handAt = 0, pistolAt = 0;
+    float handAt = 0, pistolAt = 0, ammoAt = 0;
     bool pistol = false;
 };
 static std::map<void*, CfBot> g_cfBots;
@@ -192,6 +193,37 @@ static bool CfStep(void* bot, BotState& st, V3 pos, float reach, void* leader, b
     return true;
 }
 
+// magazines for a gun that has none left, by the game's own buy and with its own money (Disaster Zone fills them by itself: ZsrBotsAmmo)
+static void CfAmmo(void* bot, CfBot& b, unsigned char* pl, bool pistol, int type, float now)
+{
+    if (now < b.ammoAt && b.ammoAt < now + 20.0f)
+        return;
+    b.ammoAt = now + 2.0f;
+    int *money = (int*)(pl + 0xca8), *has = (int*)(pl + PLAYER_AMMO + 4 * type);
+    const int hadMoney = *money, had = *has;
+    if (GameMode() != 15 || hadMoney < 60 || !InBuyZone(bot) || !Readable(pl + 0x18b4, 1))
+        return;
+    __try
+    {
+        auto buy = (int(__cdecl*)(void*, const char*))(0x113f21a0 + g_mpDelta); // (as ZsrFillAmmo)
+        const unsigned char was = pl[0x18b4];
+        for (int k = 0; k < 3; k++)
+        {
+            pl[0x18b4] = 1;
+            buy(pl, pistol ? "secammo" : "primammo");
+        }
+        pl[0x18b4] = was;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    if (*has <= had)
+        b.ammoAt = now + 15.0f; // (no money for it)
+    static int told = 0;
+    if (told++ < 20)
+        Log("scenario fight: '%s' was out of magazines: %d -> %d rounds, $%d -> $%d", String(F<int>(Vars(bot), EV_NETNAME)), had, *has, hadMoney, *money);
+}
+
 // the gun in its hands. True: no shot this time
 static bool CfHands(void* bot, BotState& st, float reach, unsigned short& buttons, float now)
 {
@@ -212,6 +244,9 @@ static bool CfHands(void* bot, BotState& st, float reach, unsigned short& button
         return type > 0 && type < 0x102 ? *(int*)(pl + PLAYER_AMMO + 4 * type) : 0;
     };
     auto ready = [&](unsigned char* it) { return it && *(int*)(it + 0x160) > 0; };
+    if (main && main != second && reserve(main) <= 0 && *(int*)(main + 0x158) > 0 && *(int*)(main + 0x160) >= 0 &&
+        *(int*)(main + 0x160) < g_cfMost[*(int*)(main + 0xe4)] * CF_LOW + 1)
+        CfAmmo(bot, b, pl, false, *(int*)(main + 0x158), now);
     const int clip = *(int*)(w + 0x160);
     int& most = g_cfMost[*(int*)(w + 0xe4)];
     most = (std::max)(most, clip);

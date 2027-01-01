@@ -5,7 +5,7 @@
 //   match_mvp       ...yours does, and nobody killed more than you in it (without it, match_win)
 //   match_draw      nobody wins                match_bomb   the bomb is planted       match_defused
 //   match_death     you die
-// Only whoever has it hears it. The moments come from what the server tells every client (SendAudio, "%!MRAD_ctwin"; TeamInfo), so it works
+// Only whoever has it hears it. The moments come from what the server tells every client (SendAudio, "%!MRAD_ctwin"), so it works
 // in anybody's room. The engine has a single MP3 at a time: what the map or the mode had playing goes on from its beginning when ours ends,
 // and a track the game starts meanwhile takes its place as always.
 // hw.dll 0x02e0e0f0: the engine's MP3 player. vtable +0xc play(track number, loop), +0x10 play(name, loop); +0x1d it works, +0x20 the track
@@ -16,7 +16,6 @@ struct KtMessage
     const char* name;
     TrMessageFn game, ours;
 };
-static int g_ktTeam[65];          // 1 terrorists, 2 counter-terrorists (the client's TeamInfo)
 static int g_ktFrags[65];         // at the round's start
 static int g_ktOurs = -1;         // the number of our track while it plays
 static int g_ktBefore = -1;       // the game's that it took the place of, and whether that one goes round
@@ -52,6 +51,8 @@ static bool KtPlay(const char* moment)
     return g_ktOurs >= 0;
 }
 
+// 1 terrorists, 2 counter-terrorists (where the client keeps what TeamInfo says, beside the score)
+static int KtTeam(int i) { return *(const short*)(HC_SCORES + g_vcClient + i * 0x298 + 0x2a); }
 static int KtKills(int i) { return *(const int*)(HC_SCORES + g_vcClient + i * 0x298); }
 
 static void KtRoundEnd(int winner)
@@ -60,7 +61,7 @@ static void KtRoundEnd(int winner)
     if (now >= g_ktEndAt && now < g_ktEndAt + 3) // (said twice in some modes)
         return;
     g_ktEndAt = now;
-    const int me = VcC<int>(HC_LOCAL), mine = me > 0 && me < 65 ? g_ktTeam[me] : 0;
+    const int me = VcC<int>(HC_LOCAL), mine = me > 0 && me < 65 ? KtTeam(me) : 0;
     if (!winner)
         KtPlay("draw");
     else if (mine && winner != mine)
@@ -70,7 +71,7 @@ static void KtRoundEnd(int winner)
         int kills = KtKills(me) - g_ktFrags[me];
         bool best = kills > 0;
         for (int i = 1; i < 33 && best; i++)
-            best = i == me || g_ktTeam[i] != mine || KtKills(i) - g_ktFrags[i] <= kills;
+            best = i == me || KtTeam(i) != mine || KtKills(i) - g_ktFrags[i] <= kills;
         if (!best || !KtPlay("mvp"))
             KtPlay("win");
     }
@@ -103,50 +104,44 @@ static void KtAudio(const char* text, int size)
     }
 }
 
-static void KtTake(int i, int size, const void* bytes)
+static void KtTake(int size, const void* bytes)
 {
     const char* b = (const char*)bytes;
     if (!b || size < 2 || size > 400)
         return;
     __try
     {
-        if (i == 0)
-            KtAudio(b + 1, size - 1);
-        else if ((unsigned char)b[0] < 65)
-            g_ktTeam[(unsigned char)b[0]] = b[1] == 'T' ? 1 : b[1] == 'C' ? 2 : 0;
+        KtAudio(b + 1, size - 1);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
     }
 }
 
-static KtMessage g_ktMessages[2];
-template <int I> static int KtMessageOf(const char* name, int size, void* bytes)
+static KtMessage g_ktAudio;
+static int KtAudioMessage(const char* name, int size, void* bytes)
 {
-    KtTake(I, size, bytes);
-    return g_ktMessages[I].game(name, size, bytes);
+    KtTake(size, bytes);
+    return g_ktAudio.game(name, size, bytes);
 }
 
 // from the watcher
 static void KtTick()
 {
-    if (!g_ktMessages[0].name)
-    {
-        g_ktMessages[0] = { "SendAudio", nullptr, KtMessageOf<0> };
-        g_ktMessages[1] = { "TeamInfo", nullptr, KtMessageOf<1> };
-    }
+    KtMessage& t = g_ktAudio;
+    if (!t.name)
+        t = { "SendAudio", nullptr, KtAudioMessage };
     if (!GetModuleHandleA("client.dll") || !GetModuleHandleA("hw.dll"))
         return;
     __try
     {
         int left = 512;
         for (TrMessage* m = *(TrMessage**)(TR_MESSAGES + g_trHw); m && left--; m = m->next)
-            for (auto& t : g_ktMessages)
-                if (m->fn && m->fn != t.ours && !_strnicmp(m->name, t.name, 16))
-                {
-                    t.game = m->fn;
-                    m->fn = t.ours;
-                }
+            if (m->fn && m->fn != t.ours && !_strnicmp(m->name, t.name, 16))
+            {
+                t.game = m->fn;
+                m->fn = t.ours;
+            }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
