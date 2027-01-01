@@ -71,7 +71,7 @@ namespace CsnzLauncher
         }
 
         static readonly (string Key, string Title)[] Groups =
-            { ("weapons", "Weapons"), ("paints", "Paints"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("enemies", "Enemies"), ("plugins", "Plugins"), ("maps", "Maps") };
+            { ("weapons", "Weapons"), ("paints", "Paints"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("zombies", "Zombies"), ("enemies", "Enemies"), ("plugins", "Plugins"), ("maps", "Maps") };
         // (their names in the game's menus)
         static readonly (int Id, string Name)[] ModeNames =
         {
@@ -96,6 +96,7 @@ namespace CsnzLauncher
             ("Character", "characters", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/player/joker/joker.mdl\" }"),
             ("Accessory", "accessories", "{ \"id\": ID, \"name\": NAME, \"place\": \"head\", \"model\": \"models/costume/pumpkin_head.mdl\", \"offset\": [0, 0, 12] }"),
             ("Pet", "pets", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/allstar/allstarchicken/allstarchicken.mdl\", \"offset\": [0, 0, 18], \"speed\": 320 }"),
+            ("Look for the zombies people play", "zombies", "{ \"id\": ID, \"name\": NAME, \"class\": \"normal\" }"),
             ("Enemy", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"heavy_zombi_origin\",\n  \"healthTimes\": 2,\n  \"glow\": [255, 60, 0],\n  \"appears\": { \"chance\": 10 }\n}"),
             ("Enemy that shoots", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"zombi_origin\",\n  \"model\": \"models/player/joker/joker.mdl\",\n  \"shot\": { \"type\": \"projectile\", \"model\": \"sprites/flame_puff01.spr\", \"speed\": 700, \"damage\": 15, \"radius\": 60 },\n  \"shotEvery\": 4,\n  \"appears\": { \"chance\": 10 }\n}"),
             ("Plugin for every match", "plugins", "{ \"name\": NAME, \"file\": FILE }"),
@@ -451,6 +452,11 @@ namespace CsnzLauncher
             if (e.Group == "enemies")
             {
                 Enemy(P);
+                return;
+            }
+            if (e.Group == "zombies")
+            {
+                ZombieLook(P);
                 return;
             }
             Field(Kind.Icon, "Picture", P("icon"));
@@ -1118,6 +1124,32 @@ namespace CsnzLauncher
         void HandsOf(Func<object[], object[]> P) => Field(Kind.Choice, "Hands", P(new object[] { "hands" }), new[] { ("own", "The ones of the model") }, none: "Those of whoever carries it");
 
         // model: a character's, for the ones made from it; null: the game's
+        // (ModZombies.cs)
+        void ZombieLook(Func<object[], object[]> P)
+        {
+            object[] At(string key) => P(new object[] { key });
+            Field(Kind.Choice, "Zombie", At("class"), Mods.ZombieClasses.Select(c => (c.Class, c.Title)).ToArray(), none: "Any");
+            Head("Another picture on the game's models");
+            Field(Kind.Picture, "On its body", At("texture"));
+            Field(Kind.Picture, "On its claws", At("handTexture"));
+            var save = new FlatButton { Text = Lang.T("Save the game's, to paint over them..."), Font = Theme.Display(15), Bounds = new Rectangle(Left + 210, top, 406, 28) };
+            save.Click += (s, a) =>
+            {
+                var cls = (doc.Value(At("class")) as string ?? "normal").Trim().ToLowerInvariant();
+                if (!Mods.ZombieClasses.Any(c => c.Class == cls))
+                    cls = "normal";
+                using (var d = new FolderBrowserDialog { SelectedPath = mod.Folder })
+                    if (d.ShowDialog(this) == DialogResult.OK)
+                        Try(() => Mods.SaveZombiePictures(game, cls, d.SelectedPath));
+            };
+            body.Controls.Add(save);
+            top += 38;
+            Head("Or models of its own");
+            Field(Kind.Player, "Model", At("model"));
+            Field(Kind.Model, "Claws", At("hands"));
+            Field(Kind.Number, "Bots that wear it, of each 100", At("bots"));
+        }
+
         void SaveHands(bool woman, string model)
         {
             using (var d = new SaveFileDialog { Filter = "PNG|*.png", FileName = woman ? "hands_woman.png" : "hands_man.png", InitialDirectory = mod.Folder })

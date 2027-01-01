@@ -1462,10 +1462,10 @@ static bool CgFreezeTime()
     unsigned char* rules = *(unsigned char**)(0x121d3ec4 + g_mpDelta);
     return !rules || !Readable(rules, 0x280) || rules[0x27c] != 0;
 }
-// and nobody else moves either: in Zombie Scenario somebody caught by a zombie still lost what their gun does (#449)
+// and nobody else moves either. Zombie Scenario has that mark on all the time: somebody caught by a zombie there lost what their gun does (#449)
 static bool CgRoundWaits()
 {
-    if (!CgFreezeTime())
+    if (CoopMode() || !CgFreezeTime())
         return false;
     for (int i = 1; i <= 64; i++)
     {

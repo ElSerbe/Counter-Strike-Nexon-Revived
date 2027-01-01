@@ -915,7 +915,7 @@
 "Your mods"	""
 "Guns and grenades"	""
 "Knives"	""
-"Characters, accessories and pets"	""
+"Characters, accessories, pets and zombies"	""
 "None of them has anything for this map."	""
 "Knives of your mods"	""
 "Looks of your mods"	""
@@ -6642,6 +6642,11 @@
 "Sharp textures in the distance"	""
 "As the game has them"	""
 "No music"	""
+"Look for the zombies people play"	""
+"On its body"	""
+"On its claws"	""
+"Claws"	""
+"Save the game's, to paint over them..."	""
 
 // ---- names of the game's own items, as the shop's pages and the boxes show them
 "Dr. A's General Supplies"	""

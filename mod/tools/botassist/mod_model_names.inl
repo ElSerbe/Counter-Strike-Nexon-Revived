@@ -27,6 +27,8 @@ static bool MmnNotListed(const char* model)
     for (auto& c : g_nchAll)
         if (c.here && !_stricmp(c.res, model))
             return true;
+    if (MzGames(model))
+        return true;
     for (auto& d : g_clDefs)
         if (d.kind == CL_CHARACTER && !_stricmp(d.key.c_str(), model))
             return true;

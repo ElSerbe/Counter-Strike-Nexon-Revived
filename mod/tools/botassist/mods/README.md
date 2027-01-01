@@ -586,6 +586,24 @@ The game's hats, bags and masks go where its own characters have them. On a tall
 
 It follows its owner at `distance`, walking or with `"fly": true` next to their shoulder. `idle` and `walk` are its animations (without them, the ones with those names). A `"shot"`, like a gun's, is fired at the nearest enemy within `range`; without one, the pet is only company. The third number of `offset` lifts a model whose feet aren't at its origin.
 
+## Zombies
+
+Looks for the zombies people play in the zombie modes. Only the looks: health, speed and skills stay the class's. The quickest way is a picture painted over the game's own:
+
+```json
+"zombies": [
+  { "id": "toxic_m", "name": "Toxic Zombie", "class": "normal", "texture": "normal_body.png", "handTexture": "normal_claws.png", "bots": 20 },
+  { "id": "ghoul_m", "name": "Ghoul", "class": ["light", "psycho"], "model": "models/player/ghoul/ghoul.mdl", "hands": "models/v_ghoul_claws.mdl" }
+]
+```
+
+- `class`: `normal`, `light`, `heavy`, `psycho`, `voodoo`, `deimos`, `ganymede`, `stamper`, `banshee`, `jiangshi`, `venomguard`, `venomsting`, `metatron` or `lilith`. One, several, or none for any of them (a look made for a class goes before one for any).
+- `texture` and `handTexture`: pictures for its body and for its claws in first person. In the mod editor, **Save the game's, to paint over them...** gives you the two of the class you chose. Keep everything where it is in the picture, and the size too if you can.
+- `model` and `hands`: models instead. `model` can be one of Counter-Strike 1.6 (of a player or of a zombie) or one the game has; its poses are put in the order the class needs, and for the ones it lacks the nearest of its own is used. With a `texture` too, the picture goes on that model.
+- `bots`: how many AI players of each 100 wear it.
+
+In a match, `/looks` in the chat shows them: one for each class can be on at the same time, and they're remembered.
+
 ## Enemies
 
 Monsters and soldiers of your own for Zombie Scenario, Human Scenario and the modes that play like them. An enemy is made from one of the game's (`base`): it walks, attacks and finds its way as that one does, with your model, numbers, shots and explosion.

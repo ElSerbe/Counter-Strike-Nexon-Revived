@@ -14,8 +14,8 @@
 //     it (it would be in front of their eyes), unless they ask to see their own.
 //   - A pet is an entity that walks (or flies) behind its owner, and may have a "shot" of its own (custom_shots.inl).
 // Characters seen in the game on 2026-12-23 (body, hands, body on the ground); the mods' own accessories and pets not yet.
-enum { CL_CHARACTER, CL_HEAD, CL_BACK, CL_BODY, CL_PET, CL_KINDS };
-static const char* const g_clKindNames[] = { "character", "head", "back", "body", "pet" };
+enum { CL_CHARACTER, CL_HEAD, CL_BACK, CL_BODY, CL_PET, CL_ZOMBIE, CL_KINDS };
+static const char* const g_clKindNames[] = { "character", "head", "back", "body", "pet", "zombie" };
 static const int CL_EV_OWNER = 0x1bc;
 
 #include "mod_characters_data.inl" // what a character has of its own: voices, ability, scenario levels
@@ -31,6 +31,7 @@ struct ClDef
     std::vector<std::string> maps;
     float scale = 1, yaw = 0;
     V3 offset = { 0, 0, 0 };
+    int classes = 0;    // a zombie's (mod_zombies.inl)
     bool placed = false, loose = false, ready = false; // placed: it has its own "offset"; loose: not on the bones
     // a pet's
     float speed = 320, distance = 70, range = 600;
@@ -82,6 +83,11 @@ static std::map<std::string, ClPlayer> g_clSaved; // by name: choices of other s
 static bool g_clSavedRead = false;
 static std::vector<std::pair<void*, void*>> g_clHidden; // accessory, whoever wears it and doesn't see it
 
+// whether it's the player's own model
+static bool ClOnPlayer(const ClDef& d) { return d.kind == CL_CHARACTER || d.kind == CL_ZOMBIE; }
+static int ClFind(const std::string& id);
+#include "mod_zombies.inl" // the ones for zombies
+
 // ---- definitions
 static void ClReadList(const Jv* list, int kind, const std::string& mod)
 {
@@ -111,7 +117,7 @@ static void ClReadList(const Jv* list, int kind, const std::string& mod)
         d.scale = CsNum(j, "scale", 1, 0.05f, 10);
         d.yaw = CsNum(j, "yaw", 0, -360, 360);
         d.bots = kind == CL_CHARACTER ? (CsFlag(j, "bots", true) ? 1 : 0) : (int)CsNum(j, "bots", 0, 0, 100);
-        if (kind != CL_CHARACTER && kind != CL_PET)
+        if (!ClOnPlayer(d) && kind != CL_PET)
         {
             std::string at = j.str("place", "head");
             d.kind = !_stricmp(at.c_str(), "back") ? CL_BACK : !_stricmp(at.c_str(), "body") ? CL_BODY : CL_HEAD;
@@ -130,6 +136,11 @@ static void ClReadList(const Jv* list, int kind, const std::string& mod)
         d.idleName = j.str("idle");
         d.walkName = j.str("walk");
         d.shot = kind == CL_PET ? CsRead(j.get("shot"), d.id, 0) : nullptr;
+        if (kind == CL_ZOMBIE)
+        {
+            d.classes = MzClasses(j, d.id);
+            d.model = "csnzmods/zombies.json"; // (made by the launcher, one for each class)
+        }
         if (kind == CL_CHARACTER)
         {
             // models/player/<name>/<name>.mdl, the only place the game looks in
@@ -166,6 +177,7 @@ static void ClRead(const Jv& root, const std::string& mod)
     ClReadList(root.get("characters"), CL_CHARACTER, mod);
     ClReadList(root.get("accessories"), CL_HEAD, mod);
     ClReadList(root.get("pets"), CL_PET, mod);
+    ClReadList(root.get("zombies"), CL_ZOMBIE, mod);
 }
 
 // the mods are read again (a new map: the entities of the last one are gone with it)
@@ -242,6 +254,8 @@ static bool ClReadModel(ClDef& d)
 static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again)
 {
     int ready = 0;
+    if (!again)
+        MzReadFiles();
     for (auto& d : g_clDefs)
     {
         if (!again)
@@ -251,6 +265,14 @@ static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
             d.ready = false;
             if (!map || !CwMapMatches(maps, map))
                 continue;
+            if (d.kind == CL_ZOMBIE)
+            {
+                d.ready = g_mzFiles.count(d.id) != 0;
+                ready += d.ready;
+                if (!d.ready)
+                    Log("custom looks: the zombie '%s' (%s): its models weren't made: launcher.log says why", d.id.c_str(), d.mod.c_str());
+                continue;
+            }
             if (!GameFileExists(d.model.c_str()) || !ClReadModel(d))
             {
                 Log("custom looks: '%s' (%s): %s isn't in the game's files: not on this map", d.id.c_str(), d.mod.c_str(), d.model.c_str());
@@ -267,11 +289,18 @@ static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
             CsPrecache(d.shot.get(), d.id, model, sound, false);
         else if (d.ready && d.kind == CL_CHARACTER)
             McPrecache(d.own, d.id, model, sound, false);
-        if (d.ready && d.kind != CL_CHARACTER) // (a character's is loaded by the client by its name)
+        if (d.ready && !ClOnPlayer(d)) // (a character's is loaded by the client by its name)
             model(CwIntern(d.model));
+        if (d.ready && d.kind == CL_ZOMBIE)
+        {
+            std::vector<std::string> claws; // (several classes may have the same)
+            for (auto& kv : g_mzFiles[d.id].claws)
+                if (std::find(claws.begin(), claws.end(), kv.second) == claws.end() && GameFileExists(kv.second.c_str()))
+                    claws.push_back(kv.second), model(CwIntern(kv.second));
+        }
     }
     if (!again && !g_clDefs.empty())
-        Log("custom looks: %d characters, accessories and pets defined, %d on %s", (int)g_clDefs.size(), ready, map ? map : "?");
+        Log("custom looks: %d characters, accessories, pets and zombies defined, %d on %s", (int)g_clDefs.size(), ready, map ? map : "?");
 }
 
 // ---- the choices, kept by the player's name
@@ -581,6 +610,7 @@ static const char* ClClassModel(unsigned char* pl)
 }
 
 static bool OmIsZombie(int i); // other_goals.inl
+// human: as one; else a zombie, or nobody of the two (a giant)
 static void ClCharacterFrame(void* e, int i, bool human)
 {
     ClPlayer& p = g_clPlayers[i];
@@ -588,12 +618,15 @@ static void ClCharacterFrame(void* e, int i, bool human)
         return;
     p.checkAt = Now() + 0.25f;
     unsigned char* pl = (unsigned char*)PrivateOf(e);
-    int def = ClWorn(p, pl);
+    int def = human ? ClWorn(p, pl) : MzWorn(p, pl);
     ClInfoValueFn value = *(ClInfoValueFn*)(CL_INFO_VALUE + g_mpDelta);
     char* info = g_GetInfoKeyBuffer ? g_GetInfoKeyBuffer(e) : nullptr;
     const char* now = value && info ? value(info, "model") : nullptr;
     if (!now || !g_SetClientKeyValue)
         return;
+    if (p.shownKey.empty())
+        if (const char* own = MzGames(now))
+            p.shownKey = now, p.ownKey = own;
     if (p.shownKey.empty()) // one of ours put on before they were somebody else to us (a new name): the game's is their class's
         for (auto& d : g_clDefs)
             if (d.kind == CL_CHARACTER && !_stricmp(d.key.c_str(), now))
@@ -605,13 +638,24 @@ static void ClCharacterFrame(void* e, int i, bool human)
             }
     if (def < 0 && p.shownKey.empty())
         return;
-    std::string shown = now;
+    std::string shown = now, want;
+    if (def >= 0)
+        want = human ? g_clDefs[def].key : MzBody(g_clDefs[def], !p.shownKey.empty() && shown == p.shownKey ? p.ownKey : shown);
+    if (want.empty())
+        def = -1;
     if (!p.shownKey.empty() && shown == p.shownKey)
     {
-        if (human && def >= 0 && g_clDefs[def].key == shown)
+        if (def >= 0 && want == shown)
             return;
+        bool zombies = MzGames(now) != nullptr;
         p.shownKey.clear(); // (before: while it's there the game can't put its own back, mod_model_names.inl)
-        if (!p.ownKey.empty() && human) // another one, or none: the game's first (a zombie's is set by the game)
+        if (human && zombies) // (a human again, and the game didn't say so yet)
+        {
+            if (const char* own = ClClassModel(pl))
+                g_SetClientKeyValue(i, info, "model", own);
+            return;
+        }
+        if (!p.ownKey.empty() && human != zombies) // another one, or none: the game's first (a zombie's is set by the game)
             g_SetClientKeyValue(i, info, "model", p.ownKey.c_str());
         if (!human)
         {
@@ -623,13 +667,13 @@ static void ClCharacterFrame(void* e, int i, bool human)
     }
     else
         p.ownKey = shown;
-    if (!human || def < 0)
+    if (def < 0)
         return;
-    g_SetClientKeyValue(i, info, "model", g_clDefs[def].key.c_str());
-    p.shownKey = g_clDefs[def].key;
+    g_SetClientKeyValue(i, info, "model", want.c_str());
+    p.shownKey = want;
     static int reports = 0;
     if (reports++ < 40)
-        Log("custom looks: '%s' is the character %s (the game's: %s)", p.name.c_str(), p.shownKey.c_str(), p.ownKey.c_str());
+        Log("custom looks: '%s' is the %s %s (the game's: %s)", p.name.c_str(), human ? "character" : "zombie", p.shownKey.c_str(), p.ownKey.c_str());
 }
 
 // a bot's character is drawn among all there are for its side, the game's and the mods' ones, each with the same chance (the user, 2026-12-28:
@@ -659,7 +703,12 @@ static void ClBotChoices(ClPlayer& p, void* bot, int team)
     for (size_t k = 0, first = g_clDefs.empty() ? 0 : rand() % g_clDefs.size(); k < g_clDefs.size(); k++)
     {
         const ClDef& d = g_clDefs[(first + k) % g_clDefs.size()];
-        if (d.kind != CL_CHARACTER && d.ready && p.choice[d.kind].empty() && rand() % 100 < d.bots)
+        if (d.kind == CL_ZOMBIE)
+        {
+            if (d.ready && !MzHas(p, d) && rand() % 100 < d.bots)
+                MzToggle(p, d); // (one for each class)
+        }
+        else if (d.kind != CL_CHARACTER && d.ready && p.choice[d.kind].empty() && rand() % 100 < d.bots)
             p.choice[d.kind] = d.id;
     }
 }
@@ -726,7 +775,9 @@ static void ClFrame()
             ClCharacterFrame(e, i, human);
         if (!g_clDefs.empty())
             McFrame(e, i, pl);
-        for (int k = CL_HEAD; k < CL_KINDS; k++)
+        if (Alive(e) && !human)
+            MzHands(e, p, pl);
+        for (int k = CL_HEAD; k <= CL_PET; k++)
             if (human)
                 ClThingFrame(e, i, k, dt);
             else if (p.things[k].def >= 0)
@@ -758,11 +809,12 @@ static void ClChoose(void* e, int i, int def) // the same one again takes it off
 {
     ClPlayer& p = g_clPlayers[i];
     const ClDef& d = g_clDefs[def];
-    bool off = p.choice[d.kind] == d.id;
-    p.choice[d.kind] = off ? "" : d.id;
+    bool off = d.kind == CL_ZOMBIE ? MzToggle(p, d) : p.choice[d.kind] == d.id;
+    if (d.kind != CL_ZOMBIE)
+        p.choice[d.kind] = off ? "" : d.id;
     p.checkAt = 0;
     ClSaveChoices(p);
-    ShPrintAs(e, 3, (d.name + (off ? " taken off.\n" : d.kind == CL_PET ? " follows you now.\n" : d.kind == CL_CHARACTER ? ": that's you now, while you aren't a zombie.\n" : " put on.\n")).c_str());
+    ShPrintAs(e, 3, (d.name + (off ? " taken off.\n" : d.kind == CL_PET ? " follows you now.\n" : d.kind == CL_CHARACTER ? ": that's you now, while you aren't a zombie.\n" : d.kind == CL_ZOMBIE ? ": that's you when you're a zombie of its class.\n" : " put on.\n")).c_str());
 }
 
 static std::vector<int> ClReady(int menu)
@@ -791,7 +843,7 @@ static void ClMenu(void* e, int i)
     {
         t = "Your mods\n\n";
         size_t n[4] = { 0, CgList(-1).size(), ClReady(3).size(), ClReady(2).size() };
-        const char* names[4] = { "", "Guns and grenades", "Knives", "Characters, accessories and pets" };
+        const char* names[4] = { "", "Guns and grenades", "Knives", "Characters, accessories, pets and zombies" };
         for (int k = 1; k <= 3; k++)
             if (n[k])
             {
@@ -811,7 +863,7 @@ static void ClMenu(void* e, int i)
         for (int k = 0; k < 6 && p.page * 6 + k < (int)list.size(); k++)
         {
             int at = list[p.page * 6 + k];
-            bool on = p.menu == 3 ? p.knife == g_cwDefs[at].id : p.choice[g_clDefs[at].kind] == g_clDefs[at].id;
+            bool on = p.menu == 3 ? p.knife == g_cwDefs[at].id : g_clDefs[at].kind == CL_ZOMBIE ? MzHas(p, g_clDefs[at]) : p.choice[g_clDefs[at].kind] == g_clDefs[at].id;
             t += std::to_string(k + 1) + ". " + (on ? "[x] " : "") + Utf8Cut(p.menu == 3 ? g_cwDefs[at].name : g_clDefs[at].name, 40) +
                  (p.menu == 3 ? "" : std::string(" (") + g_clKindNames[g_clDefs[at].kind] + ")") + "\n";
             keys |= 1 << k;

@@ -1215,5 +1215,13 @@
  "This song can't be played here. The game may still play it.": "이 곡은 여기서 재생할 수 없습니다. 게임에서는 재생될 수 있습니다.",
  "Sharp textures in the distance": "먼 곳의 텍스처를 선명하게",
  "As the game has them": "게임 기본값",
- "No music": "음악 없음"
+ "No music": "음악 없음",
+ "Zombies": "좀비",
+ "Zombie": "좀비",
+ "Look for the zombies people play": "플레이어가 조종하는 좀비의 외형",
+ "Any": "아무거나",
+ "On its body": "몸",
+ "On its claws": "발톱",
+ "Claws": "발톱",
+ "Save the game's, to paint over them...": "게임 그림을 저장해서 덧칠하기..."
 }

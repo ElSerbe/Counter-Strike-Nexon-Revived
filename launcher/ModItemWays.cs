@@ -67,7 +67,7 @@ namespace CsnzLauncher
 
         // nothing to see: GameBanana has a section of its own for those (GameBanana.cs)
         public static bool OnlySounds(Mod m) => m.Tags.Intersect(new[] { "Sounds", "Music" }).Any() && m.PluginNames.Count == 0 && !m.Tags.Intersect(new[]
-            { "Maps", "Studio Maps", "Weapons", "Characters", "Accessories", "Pets", "Enemies", "Paints", "Models", "Sprites", "Textures" }).Any();
+            { "Maps", "Studio Maps", "Weapons", "Characters", "Accessories", "Pets", "Zombies", "Enemies", "Paints", "Models", "Sprites", "Textures" }).Any();
 
         // what the mod says, for the menu: null when its things say different ways
         public static string ItemDefault(Mod m)
