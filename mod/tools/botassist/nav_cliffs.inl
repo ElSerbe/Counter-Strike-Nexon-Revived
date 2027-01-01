@@ -106,7 +106,7 @@ static void BuildLadders();
 static void NavCliffStart()
 {
     static int level = -1;
-    if (!g_nav.ok || g_nav.areas.empty() || level == g_nav.level)
+    if (!g_nav.ok || g_nav.areas.empty() || level == g_nav.level || g_navFixedScanLevel != g_nav.level)
         return;
     BuildLadders(); // (where there's a ladder the climb is its own)
     level = g_nav.level;

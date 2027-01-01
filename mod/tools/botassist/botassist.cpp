@@ -1231,6 +1231,7 @@ static bool NavLinkFree(void* ent, int from, int dir, int to)
     }
     return true;
 }
+static int g_navFreeLinks = 0; // in the box of a fixed thing and clear of its shape, since the map began
 static int NavBlockFixed(void* ent, bool report = true)
 {
     if (!g_navFixedDone.insert(ent).second)
@@ -1241,7 +1242,10 @@ static int NavBlockFixed(void* ent, bool report = true)
     int added = 0;
     NavLinksThrough(ent, [&](int i, int dir, int j) {
         if (NavLinkFree(ent, i, dir, j))
-            return; // (in its box, but not in its way)
+        {
+            g_navFreeLinks++; // (in its box, but not in its way)
+            return;
+        }
         if (g_navFixed.insert({ i, j }).second)
             added++;
         g_navFixedFrom[i] = 1;
@@ -1261,10 +1265,11 @@ static int NavBlockFixed(void* ent, bool report = true)
 static int g_navFixedScanLevel = -1;
 static void NavFixedScan()
 {
-    if (!g_nav.ok || g_nav.areas.empty() || g_navFixedScanLevel == g_nav.level)
-        return;
+    if (!g_nav.ok || g_nav.areas.empty() || g_navFixedScanLevel == g_nav.level || Now() < 3.0f)
+        return; // (a map's clock begins at 1, and in its first frames nothing has its box yet: the scan found no fixed thing at all)
     g_navFixedScanLevel = g_nav.level;
     int things = 0, links = 0;
+    g_navFreeLinks = 0;
     ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
         if (!NavFixedThing(e))
             return;
@@ -1272,8 +1277,8 @@ static void NavFixedScan()
         things += n > 0;
         links += n;
     });
-    Log("navigation (%s): %d things that never move or break stand across the mesh: %d links through them closed for the map",
-        g_nav.map.c_str(), things, links);
+    Log("navigation (%s): %d things that never move or break stand across the mesh: %d links through them closed for the map (%d more in their boxes are clear)",
+        g_nav.map.c_str(), things, links, g_navFreeLinks);
 }
 
 static void NavCliffStart(); // nav_cliffs.inl: climbs of the mesh nobody can make
