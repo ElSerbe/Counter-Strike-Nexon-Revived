@@ -11971,10 +11971,10 @@ index 3774259..53cd640 100644
  	ItemBox* GetItemBoxByItemId(int itemId);
 diff --git a/src/manager/matchmissions.cpp b/src/manager/matchmissions.cpp
 new file mode 100644
-index 0000000..5b9f83c
+index 0000000..a0f3aa3
 --- /dev/null
 +++ b/src/manager/matchmissions.cpp
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,112 @@
 +#include "missionmanager.h"
 +#include "warbondmanager.h"
 +#include "userdatabase.h"
@@ -12063,9 +12063,17 @@ index 0000000..5b9f83c
 +			return;
 +		}
 +		json have = json::array(), need = json::array();
++		bool here = false; // one of the things it still asks for counts in this mode
 +		for (auto& p : is["progress"])
++		{
 +			have.push_back(p["have"]), need.push_back(p["need"]);
-+		list.push_back({ { "group", group }, { "text", text }, { "have", have }, { "need", need }, { "moved", is["progress"] != was["progress"] }, { "here", true } });
++			bool counts = !p.contains("modes");
++			if (!counts)
++				for (auto& m : p["modes"])
++					counts = counts || (match && m == match->m_nGameMode);
++			here = here || (counts && p["have"] != p["need"]);
++		}
++		list.push_back({ { "group", group }, { "text", text }, { "have", have }, { "need", need }, { "moved", is["progress"] != was["progress"] }, { "here", here } });
 +	};
 +	auto each = [&](const char* group, const json& was, const json& is, const char* title) {
 +		if (is.is_array() && was.is_array() && is.size() == was.size())
@@ -12916,10 +12924,10 @@ index 0000000..25a7ad4
 +bool IsZombieModeOffline(int mode);
 diff --git a/src/manager/missionmanager.cpp b/src/manager/missionmanager.cpp
 new file mode 100644
-index 0000000..3391ba0
+index 0000000..55dce12
 --- /dev/null
 +++ b/src/manager/missionmanager.cpp
-@@ -0,0 +1,617 @@
+@@ -0,0 +1,619 @@
 +#include "missionmanager.h"
 +#include "customitems.h"
 +#include "rewardboxes.h"
@@ -13175,6 +13183,8 @@ index 0000000..3391ba0
 +		if (have < reqs[i].target)
 +			done = false;
 +		progress.push_back({ { "have", min(have, reqs[i].target) }, { "need", reqs[i].target } });
++		if (!reqs[i].modes.empty())
++			progress.back()["modes"] = reqs[i].modes;
 +	}
 +	return progress;
 +}
