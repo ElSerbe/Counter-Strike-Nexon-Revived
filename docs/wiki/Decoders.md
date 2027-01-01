@@ -1,6 +1,6 @@
 # Decoders
 
-46 items. [Home](Home.md): how to use the commands.
+47 items. [Home](Home.md): how to use the commands.
 
 | ID | Name | Internal name | Put it in your inventory |
 | --- | --- | --- | --- |
@@ -26,6 +26,7 @@
 | 985 | Top 30 C and C Decoder | `topdecoderClass` | `/additem 985` |
 | 2198 | Epic Decoder | `topdecoderEPIC` | `/additem 2198` |
 | 2599 | Epic Decoder | `topdecoderEPIC` | `/additem 2599` |
+| 7197 | Mod Character Decoder | `modchardecoder` | `/additem 7197` |
 | 7198 | Mod Decoder | `moditemdecoder` | `/additem 7198` |
 | 7199 | Custom Paint Jobs Decoder | `custompaintdecoder` | `/additem 7199` |
 | 8097 | Top 50 Event Decoder | `topdecoderE` | `/additem 8097` |

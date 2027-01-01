@@ -1,6 +1,6 @@
 # Item IDs
 
-Every item of the game with its number, and how to get it: 3819 items.
+Every item of the game with its number, and how to get it: 3820 items.
 
 ## Put an item in your inventory
 
@@ -63,7 +63,7 @@ give 14
 
 ### Boxes, decoders and tickets
 
-- [Decoders](Decoders.md) (46)
+- [Decoders](Decoders.md) (47)
 - [Boxes and rewards](Boxes-and-rewards.md) (665)
 - [Tickets and event items](Tickets-and-event-items.md) (181)
 
