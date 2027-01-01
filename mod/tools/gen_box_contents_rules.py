@@ -206,6 +206,8 @@ FAMILY = {
     "2024 Event Rewards Selection Box": choose(lambda: costumes()[-24:-9] + [x for x in of_class("PeriodicItem") if name(x).endswith("Font")][-3:]), "2025 Event Reward Box": choose(lambda: costumes()[-9:] + [x for x in of_class("PeriodicItem") if name(x).endswith("Font")][-6:-1]),
     "Epic Essential Package": every(lambda: each("Giga Break|Happy New Year Nameplate (2026)"), False), "Newcomen Behemoth (+6)": every(lambda: [P(ids("Newcomen")[0], level=6)], False),
     "Star Forge": every(lambda: each("Star Forge"), False), "Enhancement Item Box": None, "CSN Guaranteed Weapon Box": None,
+    "Awakening Starter Box": every(lambda: [P([9870], label="Awakening Materials: Extract Trait"), P([9868], label="Awakening Materials: Change Stats"),
+                                            P([9869], count=3, top=3, label="3 x Awakening Materials: Unlock Slot")], text=False),
     "Zombie Starter Package": every(lambda: [P(pool("weapon", 4, 5), days=7, label="Weapon (7 days)") for _ in range(4)] + [P(pool("weapon", 4, 5), days=7, level=6, label="Weapon +6 (7 days)") for _ in range(5)], False),
     "Zombie Beginner Weapon Set": every(lambda: [P(pool("weapon", 4, 5), days=7, label="Weapon (7 days)") for _ in range(12)] + [P(pool("weapon", 4, 5), days=7, level=6, label="Weapon +6 (7 days)") for _ in range(7)], False),
     "Winter Snowflake Box": every(lambda: [P(pool("weapon", 5), days=1, label="Transcendence weapon (1 day)") for _ in range(2)] + each("Daily Attendance Reward Box") + [P(pool("weapon", 5), days=1, level=6, label="Transcendence weapon +6 (1 day)") for _ in range(2)], False),

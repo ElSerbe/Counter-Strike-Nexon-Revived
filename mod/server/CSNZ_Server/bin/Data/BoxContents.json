@@ -3705,7 +3705,7 @@
 			{"Weight": 30, "Items": [7204], "Min": 5, "Max": 5, "Label": "5 x Awakening Gear"},
 			{"Weight": 10, "Items": [7204], "Min": 10, "Max": 10, "Label": "10 x Awakening Gear"}
 		]},
-		"7206": {"Name": "Awakening Starter Box", "Open": "Spin", "Prizes": [
+		"7206": {"Name": "Awakening Starter Box", "Open": "All", "Prizes": [
 			{"Weight": 12, "Items": [9870], "Label": "Awakening Materials: Extract Trait"},
 			{"Weight": 12, "Items": [9868], "Label": "Awakening Materials: Change Stats"},
 			{"Weight": 12, "Items": [9869], "Min": 3, "Max": 3, "Label": "3 x Awakening Materials: Unlock Slot"}

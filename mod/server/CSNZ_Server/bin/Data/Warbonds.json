@@ -309,6 +309,12 @@
 					{ "ItemID": 5901, "Cost": 10, "Repeatable": true, "Days": 0 },
 					{ "ItemID": 5902, "Cost": 20, "Repeatable": true, "Days": 0 }
 				] },
+				// Inventory > Class > Awakening: Crafting > Fusion makes the materials out of the gears (Synthesis.csv: 1 change stats, 7 unlock
+				// slot, 8 extract a trait). Nothing gave them (#410). A box has some 4 gears; the starter one is worth 30
+				{ "Unlock": 0, "Title": "Class Awakening", "Items": [
+					{ "ItemID": 7205, "Cost": 10, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 7206, "Cost": 75, "Repeatable": true, "Days": 0 }
+				] },
 				// every decoder, extremely expensive on purpose: a match gives some 10-40 medals, and 10,000 is the most anyone can hold
 				{ "Unlock": 0, "Title": "Decoders", "Items": [
 					// the paints of the player's mods (custompaints.cpp): on sale only while a mod has some that come out of it
