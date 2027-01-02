@@ -6706,6 +6706,7 @@
 "Songs..."	""
 "Its songs go to the Recycle Bin."	""
 "How many seconds each one lasts before it fades away. 0: to its end."	""
+"Pistol or shotgun with a bayonet"	""
 
 // ---- names of the game's own items, as the shop's pages and the boxes show them
 "Dr. A's General Supplies"	""
