@@ -8,6 +8,39 @@
 //                      the game goes on to its own check of the players the map takes.
 //   mp.dll+0x125509d   a Studio weapon's draw (weapon_vxl..., 0x11255060) sets a field of its item's data, which a
 //                      weapon the item table doesn't have hasn't got.
+//   hw.dll 0x25a9b1a   as it starts, the game reads every weapons/*.json there is (0x25a7130), and one of a weapon its tables don't
+//                      have closed it: "Not Enabled weapon_automagw.json." (#458: a file of Nexon's last weapons in one of the
+//                      game's archives; loose ones aren't read). What comes after the error is the same cleaning as after any other file, so
+//                      the file is left out and the game goes on.
+static void __cdecl MrWeaponFile(const char*, const char* name)
+{
+    static int told = 0;
+    if (told++ < 40)
+        Log("missing records: weapons/%s is of a weapon this game doesn't have: left out (it used to close the game)", name ? name : "?");
+}
+
+static void GuardWeaponFiles() // as soon as hw.dll is there: the game reads them before its window
+{
+    unsigned char* hw = (unsigned char*)GetModuleHandleA("hw.dll");
+    static bool done = false;
+    if (!hw || done)
+        return;
+    done = true;
+    unsigned char* at = hw + (0x025a9b1a - HW_IMAGE_BASE);
+    static const unsigned char code[] = { 0xe8, 0xa1, 0xed, 0xee, 0xff, 0x83, 0xc4, 0x08 }; // call FatalError; add esp, 8
+    if (!Readable(at, sizeof(code)) || memcmp(at, code, sizeof(code)))
+    {
+        Log("missing records: hw.dll isn't the known one, a weapon's file it doesn't know still closes the game");
+        return;
+    }
+    DWORD old;
+    VirtualProtect(at, 5, PAGE_EXECUTE_READWRITE, &old);
+    *(DWORD*)(at + 1) = (DWORD)MrWeaponFile - (DWORD)(at + 5);
+    VirtualProtect(at, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, 5);
+    Log("missing records: a weapon's file the game doesn't know no longer closes it");
+}
+
 static DWORD g_mrPriceRecord, g_mrPriceBack, g_mrPriceNext, g_mrMapBack, g_mrMapEnd, g_mrVxlBack;
 
 __declspec(naked) static void MrPriceStub()

@@ -12068,6 +12068,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallLobbyWindow();    // lobby_window.inl
             InstallRoomPassword();   // room_password.inl
             InstallMissingSprites(); // missing_sprites.inl
+            GuardWeaponFiles();      // missing_records.inl
             InstallNewCharacterVoices(client); // new_characters.inl
             InstallModCharacters(client); // mod_characters.inl
             InstallFemaleZombieClient(client); // female_zombie.inl
