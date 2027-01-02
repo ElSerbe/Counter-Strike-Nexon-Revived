@@ -3,7 +3,7 @@
 // the player's. For trying how they do with it
 static void CmdBotGive()
 {
-    if (!CheatTarget(true))
+    if (!DebugConsoleTarget(true))
         return;
     const char *a = g_CmdArgv(1), *who = g_CmdArgv(2);
     std::string name = a ? a : "";

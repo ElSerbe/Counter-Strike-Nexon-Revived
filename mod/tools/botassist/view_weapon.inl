@@ -244,6 +244,7 @@ static void SafeVw(unsigned char* self, bool bones)
 static void __fastcall HookedVwBones(unsigned char* self)
 {
     g_vwBones(self);
+    DebugCaptureBones(self);
     if (Vc().feet >= 1)
         SafeOeBones(self); // own_effects.inl
     if (Vc().gunCamera > 0)

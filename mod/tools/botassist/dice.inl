@@ -926,7 +926,7 @@ static void DcByHand() // (a room without dice nor events: who is alive isn't kn
 
 static void CmdDiceGive()
 {
-    void* me = CheatTarget(true);
+    void* me = DebugConsoleTarget(true);
     int kind = me ? DcFind(DC_DICE, "dice_give <what> [name|all]") : -1;
     if (kind < 0)
         return;
@@ -943,7 +943,7 @@ static void CmdDiceGive()
 
 static void CmdEventStart()
 {
-    int kind = CheatTarget(true) ? DcFind(DC_EVENTS, "event_start <what>") : -1;
+    int kind = DebugConsoleTarget(true) ? DcFind(DC_EVENTS, "event_start <what>") : -1;
     if (kind < 0)
         return;
     DcByHand();

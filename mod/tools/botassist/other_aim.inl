@@ -11,7 +11,7 @@ struct OmAim
     float head = 0, speed = 0, fall = 0, sure = 0;
     bool hunt = false, any = false;
 };
-struct OmAimBot
+struct OmBotAimState
 {
     void* enemy = nullptr;
     float chooseAt = 0, errAt = 0, yaw = 0, pitch = 0, since = 0;
@@ -25,13 +25,13 @@ struct OmHead
 static std::map<unsigned char*, OmHead> g_omHeads; // by model
 static OmAim g_omAim;
 static std::string g_omAimText;
-static std::map<void*, OmAimBot> g_omAimBots;
+static std::map<void*, OmBotAimState> g_omBotAimStates;
 
 static void OmForgetAim()
 {
     g_omAim = OmAim();
     g_omAimText.clear();
-    g_omAimBots.clear();
+    g_omBotAimStates.clear();
     g_omHeads.clear(); // (the models are read again with each map)
 }
 
@@ -145,7 +145,7 @@ static bool OmAimShot(void* bot, BotState& st, float* aim, float& fwd, float& si
     if (hand.empty() || (hand != SlotClass(bot, 1) && hand != SlotClass(bot, 2)))
         return false; // (a knife, a grenade)
     void* foe = OmFoe(bot, st);
-    OmAimBot& b = g_omAimBots[bot];
+    OmBotAimState& b = g_omBotAimStates[bot];
     float now = Now();
     OmAimSay(now);
     bool fired = (buttons & IN_ATTACK) != 0;

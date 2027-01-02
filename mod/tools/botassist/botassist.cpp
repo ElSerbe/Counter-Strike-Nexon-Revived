@@ -7004,7 +7004,7 @@ static void CmdAiLook();
 static void CmdAiRecord(); // ai_record.inl
 static void InstallZtHooks(DWORD delta); // modes/zombie_tag.inl: what each player looks like, bumps into and carries in mode 37
 
-// (moved up from the cheats section below: knife_fixes.inl's probe reads every player's melee type)
+// (moved up from the console debug section below: knife_fixes.inl's probe reads every player's melee type)
 static const int ENG_PENTITYOFENTINDEX = 77, GV_MAXCLIENTS = 0x90;
 typedef void* (*EntityOfIndexFn)(int index);
 static void CalibrateEdict(void* edict);
@@ -7237,7 +7237,7 @@ static void HookBotManager(DWORD delta)
         Log("bot manager hooked: no terrorist bots in co-op modes");
 }
 
-// ---------------------------------------------------------------- console: cheats and bot_add
+// ---------------------------------------------------------------- console: debug commands and bot_add
 // Nexon's hw.dll keeps god, noclip, notarget, fly and kill registered but empty (each handler is a bare "ret").
 // botassist puts its own handlers in those entries of the engine's command list (head at hw rva 0x14aa068, entries
 // {next, name, function, flags}) and adds "give" (engine function 146, AddServerCommand). Like in CS 1.6 they act on
@@ -7247,7 +7247,7 @@ static void HookBotManager(DWORD delta)
 // g_consoleBotAdd is set while they run. The list is checked every 2 s (game commands come and go with mp.dll).
 static const DWORD HW_CMD_LIST = 0x31aa068 - 0x1d00000, HW_CON_PRINTF = 0x23e0d70 - 0x1d00000;
 static const DWORD MP_BOT_COMMAND = 0x11317980, MP_CLIENTKILL = 0x113efaf0;
-static const DWORD MP_SV_CHEATS_COPY = 0x1220f318; // the game rules' sv_cheats, read when a player's HUD starts (0x11414c5e)
+static const DWORD MP_DEBUG_CVAR_COPY = 0x1220f318; // the game rules' sv_cheats, read when a player's HUD starts (0x11414c5e)
 static const int ENG_ADDSERVERCOMMAND = 146, EV_MOVETYPE = 0x118;
 static const int FL_GODMODE = 0x40, FL_NOTARGET = 0x80, MOVETYPE_WALK = 3, MOVETYPE_FLY = 5, MOVETYPE_NOCLIP = 8;
 static const float DAMAGE_NO = 0.0f, DAMAGE_AIM = 2.0f;
@@ -7265,18 +7265,18 @@ static struct
     bool god, noclip, notarget, fly;
     float lastFrame = -1; // gpGlobals->time of the last server frame (it starts again with each map)
     DWORD lastTick = 0;   // GetTickCount of the last server frame: is a match running?
-} g_cheats;
+} g_consoleDebug;
 static float g_consoleNextCheck = -1;
 static bool HttpPost(const wchar_t* path, const char* body, std::string* reply = nullptr);
-static volatile LONG g_cheatsReported = 0; // 0 not yet in this match, 1 sending or told
+static volatile LONG g_debugCvarReported = 0; // 0 not yet in this match, 1 sending or told
 
 // sv_cheats is on: CSNZ_Server cuts this match's medals (POST /api/cheats); a failed call is tried again later
-static DWORD WINAPI ReportCheats(LPVOID)
+static DWORD WINAPI ReportDebugCvar(LPVOID)
 {
     bool told = HttpPost(L"/api/cheats", "{}");
     Log("sv_cheats is on: %s", told ? "the server cuts this match's medals" : "server not reachable, trying again");
     if (!told)
-        InterlockedExchange(&g_cheatsReported, 0);
+        InterlockedExchange(&g_debugCvarReported, 0);
     return 0;
 }
 
@@ -7294,7 +7294,7 @@ static void Con(const char* fmt, ...)
 // your player: the first client that isn't a bot or a fake player
 static void* YourEdict()
 {
-    if (!g_hwLo || !g_mpDelta || !g_pGlobals || !*g_pGlobals || GetTickCount() - g_cheats.lastTick > 2000)
+    if (!g_hwLo || !g_mpDelta || !g_pGlobals || !*g_pGlobals || GetTickCount() - g_consoleDebug.lastTick > 2000)
         return nullptr;
     void* found = nullptr;
     __try
@@ -7322,12 +7322,12 @@ static void* YourEdict()
     return found;
 }
 
-static void* CheatTarget(bool cheat)
+static void* DebugConsoleTarget(bool requireDebugCvar)
 {
     void* e = YourEdict();
     if (!e)
         Con("Only in a match you host.\n");
-    else if (cheat && g_CVarGetFloat && g_CVarGetFloat("sv_cheats") == 0.0f)
+    else if (requireDebugCvar && g_CVarGetFloat && g_CVarGetFloat("sv_cheats") == 1.0f)
     {
         Con("Cheats are off: type sv_cheats 1 first.\n");
         e = nullptr;
@@ -7337,17 +7337,17 @@ static void* CheatTarget(bool cheat)
 
 static void SetMovetype(void* e)
 {
-    F<int>(Vars(e), EV_MOVETYPE) = g_cheats.noclip ? MOVETYPE_NOCLIP : g_cheats.fly ? MOVETYPE_FLY : MOVETYPE_WALK;
+    F<int>(Vars(e), EV_MOVETYPE) = g_consoleDebug.noclip ? MOVETYPE_NOCLIP : g_consoleDebug.fly ? MOVETYPE_FLY : MOVETYPE_WALK;
 }
 
 static void CmdGod()
 {
-    void* e = CheatTarget(true);
+    void* e = DebugConsoleTarget(true);
     if (!e)
         return;
-    g_cheats.god = !g_cheats.god;
+    g_consoleDebug.god = !g_consoleDebug.god;
     unsigned char* v = Vars(e);
-    if (g_cheats.god)
+    if (g_consoleDebug.god)
     {
         F<int>(v, EV_FLAGS) |= FL_GODMODE;
         F<float>(v, EV_TAKEDAMAGE) = DAMAGE_NO;
@@ -7358,50 +7358,50 @@ static void CmdGod()
         if (F<float>(v, EV_TAKEDAMAGE) == DAMAGE_NO)
             F<float>(v, EV_TAKEDAMAGE) = DAMAGE_AIM;
     }
-    Con("godmode %s\n", g_cheats.god ? "ON" : "OFF");
-    Log("console: godmode %s", g_cheats.god ? "on" : "off");
+    Con("godmode %s\n", g_consoleDebug.god ? "ON" : "OFF");
+    Log("console: godmode %s", g_consoleDebug.god ? "on" : "off");
 }
 
 static void CmdNoclip()
 {
-    void* e = CheatTarget(true);
+    void* e = DebugConsoleTarget(true);
     if (!e)
         return;
-    g_cheats.noclip = !g_cheats.noclip;
+    g_consoleDebug.noclip = !g_consoleDebug.noclip;
     SetMovetype(e);
-    Con("noclip %s\n", g_cheats.noclip ? "ON" : "OFF");
-    Log("console: noclip %s", g_cheats.noclip ? "on" : "off");
+    Con("noclip %s\n", g_consoleDebug.noclip ? "ON" : "OFF");
+    Log("console: noclip %s", g_consoleDebug.noclip ? "on" : "off");
 }
 
 static void CmdFly()
 {
-    void* e = CheatTarget(true);
+    void* e = DebugConsoleTarget(true);
     if (!e)
         return;
-    g_cheats.fly = !g_cheats.fly;
+    g_consoleDebug.fly = !g_consoleDebug.fly;
     SetMovetype(e);
-    Con("flymode %s\n", g_cheats.fly ? "ON" : "OFF");
-    Log("console: flymode %s", g_cheats.fly ? "on" : "off");
+    Con("flymode %s\n", g_consoleDebug.fly ? "ON" : "OFF");
+    Log("console: flymode %s", g_consoleDebug.fly ? "on" : "off");
 }
 
 static void CmdNotarget()
 {
-    void* e = CheatTarget(true);
+    void* e = DebugConsoleTarget(true);
     if (!e)
         return;
-    g_cheats.notarget = !g_cheats.notarget;
-    if (g_cheats.notarget)
+    g_consoleDebug.notarget = !g_consoleDebug.notarget;
+    if (g_consoleDebug.notarget)
         F<int>(Vars(e), EV_FLAGS) |= FL_NOTARGET;
     else
         F<int>(Vars(e), EV_FLAGS) &= ~FL_NOTARGET;
-    Con("notarget %s\n", g_cheats.notarget ? "ON" : "OFF");
-    Log("console: notarget %s", g_cheats.notarget ? "on" : "off");
+    Con("notarget %s\n", g_consoleDebug.notarget ? "ON" : "OFF");
+    Log("console: notarget %s", g_consoleDebug.notarget ? "on" : "off");
 }
 
 // mp.dll's ClientKill (DLL function 20)
 static void CmdKill()
 {
-    void* e = CheatTarget(false);
+    void* e = DebugConsoleTarget(false);
     if (!e)
         return;
     unsigned char* fn = (unsigned char*)(MP_CLIENTKILL + g_mpDelta);
@@ -7431,7 +7431,7 @@ static bool GiveItem(void* player, const char* name)
 static bool GiveItemNumber(void* player, int item); // weapon_grades.inl
 static void CmdGive()
 {
-    void* e = CheatTarget(true);
+    void* e = DebugConsoleTarget(true);
     if (!e)
         return;
     const char* a = g_CmdArgv(1);
@@ -7658,7 +7658,7 @@ static void CmdDiceGive(); // dice.inl
 static void CmdEventStart();
 static void InstallConsoleCommands()
 {
-    static const struct { const char* name; void (*fn)(); } cheats[] = {
+    static const struct { const char* name; void (*fn)(); } debugCommands[] = {
         { "god", CmdGod }, { "noclip", CmdNoclip }, { "notarget", CmdNotarget }, { "fly", CmdFly }, { "kill", CmdKill } };
     static const char* botAdds[] = { "bot_add", "bot_add_t", "bot_add_ct" };
     void (*botCommand)() = (void (*)())(MP_BOT_COMMAND + g_mpDelta);
@@ -7669,7 +7669,7 @@ static void InstallConsoleCommands()
         if (!Readable(c, sizeof(*c)) || !Readable(c->name, 1))
             break;
         give |= !_stricmp(c->name, "give");
-        for (auto& ch : cheats)
+        for (auto& ch : debugCommands)
             if (!_stricmp(c->name, ch.name) && c->fn != ch.fn && IsEmptyHandler(c->fn))
                 c->fn = ch.fn, patched++;
         for (auto b : botAdds)
@@ -7721,7 +7721,7 @@ static void ConsoleFrame()
     if (!g_hwLo || !g_mpDelta)
         return;
     float now = Now();
-    if (now < g_cheats.lastFrame - 1.0f || g_cheats.lastFrame < 0) // a new map (or the first one)
+    if (now < g_consoleDebug.lastFrame - 1.0f || g_consoleDebug.lastFrame < 0) // a new map (or the first one)
     {
         // every match starts without cheats (the engine turns sv_cheats on by itself with -dev, and it stays on from
         // an earlier match): the player has to turn it on again in this one
@@ -7735,7 +7735,7 @@ static void ConsoleFrame()
         // 2026-11-25). It follows the cvar now.
         __try
         {
-            float* cached = (float*)(MP_SV_CHEATS_COPY + g_mpDelta);
+            float* cached = (float*)(MP_DEBUG_CVAR_COPY + g_mpDelta);
             if (*cached != 0.0f && g_CVarGetFloat && g_CVarGetFloat("sv_cheats") == 0.0f)
             {
                 *cached = 0.0f;
@@ -7743,41 +7743,41 @@ static void ConsoleFrame()
             }
         }
         __except (EXCEPTION_EXECUTE_HANDLER) {}
-        if (g_cheats.god || g_cheats.noclip || g_cheats.notarget || g_cheats.fly)
-            Log("console: new map, cheats off");
-        g_cheats.god = g_cheats.noclip = g_cheats.notarget = g_cheats.fly = false;
+        if (g_consoleDebug.god || g_consoleDebug.noclip || g_consoleDebug.notarget || g_consoleDebug.fly)
+            Log("console: local debug controls reset for the new map");
+        g_consoleDebug.god = g_consoleDebug.noclip = g_consoleDebug.notarget = g_consoleDebug.fly = false;
         g_consoleNextCheck = -1;
-        InterlockedExchange(&g_cheatsReported, 0);
+        InterlockedExchange(&g_debugCvarReported, 0);
     }
-    g_cheats.lastFrame = now;
-    g_cheats.lastTick = GetTickCount();
+    g_consoleDebug.lastFrame = now;
+    g_consoleDebug.lastTick = GetTickCount();
     if (g_consoleNextCheck < 0 || now >= g_consoleNextCheck)
     {
         g_consoleNextCheck = now + 2.0f;
         InstallConsoleCommands();
-        if (g_CVarGetFloat && g_CVarGetFloat("sv_cheats") != 0.0f && !InterlockedExchange(&g_cheatsReported, 1))
+        if (g_CVarGetFloat && g_CVarGetFloat("sv_cheats") != 0.0f && !InterlockedExchange(&g_debugCvarReported, 1))
         {
-            HANDLE h = CreateThread(NULL, 0, ReportCheats, NULL, 0, NULL);
+            HANDLE h = CreateThread(NULL, 0, ReportDebugCvar, NULL, 0, NULL);
             if (h)
                 CloseHandle(h);
             else
-                InterlockedExchange(&g_cheatsReported, 0);
+                InterlockedExchange(&g_debugCvarReported, 0);
         }
     }
-    if (!(g_cheats.god || g_cheats.noclip || g_cheats.notarget || g_cheats.fly))
+    if (!(g_consoleDebug.god || g_consoleDebug.noclip || g_consoleDebug.notarget || g_consoleDebug.fly))
         return;
     void* e = YourEdict();
     if (!e || !Alive(e))
         return;
     unsigned char* v = Vars(e);
-    if (g_cheats.god)
+    if (g_consoleDebug.god)
     {
         F<int>(v, EV_FLAGS) |= FL_GODMODE;
         F<float>(v, EV_TAKEDAMAGE) = DAMAGE_NO;
     }
-    if (g_cheats.notarget)
+    if (g_consoleDebug.notarget)
         F<int>(v, EV_FLAGS) |= FL_NOTARGET;
-    if (g_cheats.noclip || g_cheats.fly)
+    if (g_consoleDebug.noclip || g_consoleDebug.fly)
         SetMovetype(e);
 }
 
@@ -7910,6 +7910,12 @@ static bool OmDriven(void* bot); // other_goals.inl
 #include "modes/human_scenario.inl"
 
 #include "pass_mates.inl" // the room option to walk through one's own side
+static bool DebugShotAngles(void* host, V3& angles, bool& visibleAim);
+static void DebugApplyView(void* host, V3 angles);
+static bool DebugRecoilOverride(void* host);
+static bool DebugTint(void* entity, void* host);
+static V3 DebugGlowColor();
+static float DebugGlowAmount();
 #include "modes/zombie_tag.inl"
 
 #include "modes/soccer.inl"
@@ -8266,6 +8272,8 @@ static void GameNavFrame()
 #include "hitch_watch.inl" // the long frames in the log, and what they were doing
 #include "taunt_menus.inl" // the taunts' menus that skip a number (#436)
 
+#include "debug_bridge.inl"
+
 static void HookedStartFrame()
 {
     double gameStart = PerfNow();
@@ -8311,6 +8319,7 @@ static void HookedStartFrame()
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         TdmDropCleanupFrame();
         ConsoleFrame();
+        DebugFrame();
         CommandFile();
         HwPart("the mode's watch");
         static int lastFrameMode = -99;

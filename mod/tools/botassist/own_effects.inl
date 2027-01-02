@@ -24,6 +24,7 @@ static OeFireFn g_oeFire = nullptr;
 static OeDeathFn g_oeDeath = nullptr;
 
 // ---- tracers
+static bool DebugSpreadOverrideEvent(int who);
 static void __cdecl HookedOeFire(int who, float* forward, float* right, float* up, int shots, float* from, float* dir, float* spread, float reach, int bullet, int every, int* count, float through, int smoke)
 {
     static int fired[65], counts[65];
@@ -33,6 +34,9 @@ static void __cdecl HookedOeFire(int who, float* forward, float* right, float* u
         every = 1;
         count = &counts[i];
     }
+    float straight[3]{};
+    if (DebugSpreadOverrideEvent(who))
+        spread = straight;
     g_bhBullet = bullet; // (bullet_holes.inl)
     g_oeFire(who, forward, right, up, shots, from, dir, spread, reach, bullet, every, count, through, smoke);
     g_bhBullet = 0;

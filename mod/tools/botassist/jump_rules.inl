@@ -12,7 +12,8 @@
 // control of the servers of jumps, 100 (Deathrun).
 static const DWORD JR_MP_PMOVE = 0x121d5f70, JR_CL_PMOVE = 0x03df5850;
 static const int JR_MOVEVARS = 0x4f508, JR_AIR = 0x14; // pmove->movevars, and airaccelerate in it
-static const int JR_HELD = 1, JR_FAST = 2;
+static const int JR_HELD = 1, JR_FAST = 2, JR_UNTIRED = 4;
+static int DebugJumpFlags();
 
 struct JumpRules
 {
@@ -76,9 +77,10 @@ static void JrApply(JumpRules& r)
         return;
     unsigned char* vars = *(unsigned char**)(pmove + JR_MOVEVARS);
     int flags = vars ? JrFlags(*(float*)(vars + JR_AIR)) : 0;
-    r.top = flags & JR_FAST ? 1.0e6f : 1.2f;
-    r.tires = flags ? 0.0 : 19.0;
-    unsigned char button = flags & JR_HELD ? 0 : 2;
+    const int debug = DebugJumpFlags();
+    r.top = (flags | debug) & JR_FAST ? 1.0e6f : 1.2f;
+    r.tires = flags || (debug & JR_UNTIRED) ? 0.0 : 19.0;
+    unsigned char button = (flags | debug) & JR_HELD ? 0 : 2;
     if (*r.button != button)
     {
         *r.button = button;

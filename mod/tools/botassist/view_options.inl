@@ -282,6 +282,7 @@ static void VcTurnCamera(float* ref)
 #include "bullet_holes.inl" // the marks of bullets
 #include "own_effects.inl" // tracers, own feet, combos
 #include "view_fov.inl"    // how wide the view is: fov_angle, fov_horplus, fov_lerp
+static void DebugCaptureBones(unsigned char* renderer);
 #include "view_weapon.inl" // where the weapon in hand is and how it moves
 static unsigned g_vcViews = 0; // pictures of a match so far (menu_left_open.inl)
 #include "view_third.inl"  // third person: over the shoulder, and in any mode
