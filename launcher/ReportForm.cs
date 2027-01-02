@@ -138,6 +138,7 @@ namespace CsnzLauncher
             Copy(Path.Combine(Paths.LogDir, "steambridge.log"), "steambridge.log.txt");
             Copy(Path.Combine(Paths.LogDir, "launcher.log"), "launcher.log.txt");
             Copy(Path.Combine(bin, "botassist.log"), "botassist.log.txt");
+            Copy(Path.Combine(bin, "cef.log"), "web-window.log.txt"); // the game's browser: when it ends by itself it takes the game along with no crash of its own (#456)
             Copy(LogBundle.FilePath, "last-session.txt");
             Copy(LogBundle.CrashLog(game), "botassist_crash.log.txt");
             // botassist's dumps of the crash or hang: zipped (GitHub doesn't take .dmp files)

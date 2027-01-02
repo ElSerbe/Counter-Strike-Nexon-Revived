@@ -1626,6 +1626,9 @@ namespace CsnzLauncher
                     l => l.Contains("Socket::SSL_connect()>>") || (l.Contains("<<Socket::SSL_connect() /") && !l.Contains("success")));
                 Section(sb, "Bots (botassist.log)", Path.Combine(bin, "botassist.log"), 150);
                 Section(sb, "Offline hook", Path.Combine(bin, "offline_hook.log"), 200);
+                var web = Path.Combine(bin, "cef.log"); // (#456)
+                if (File.Exists(web) && File.GetLastWriteTime(web) > DateTime.Now.AddDays(-2))
+                    Section(sb, "The game's web window (cef.log)", web, 80);
                 var crashes = CrashLog(game);
                 if (File.Exists(crashes) && File.GetLastWriteTime(crashes) > DateTime.Now.AddDays(-2))
                     Section(sb, "Game crashes and hangs (botassist_crash.log)", crashes, 400, "===== game started");
