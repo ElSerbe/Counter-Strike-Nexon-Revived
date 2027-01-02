@@ -122,6 +122,25 @@ static bool CgHudShow(int weapon, const std::string icons[2], int rounds)
     return true;
 }
 
+// how much ammunition a mod's gun takes besides its magazine (0: as its carrier), and how much its carrier does: the classics' is known
+// (CgReadGun), and what each weapon of the game takes is in the client's entry for it, next to its kind (+0x88)
+static int CgReserveOf(const CgDef& g, unsigned char* w, int& own)
+{
+    own = g.reserveOwn;
+    if (!own && (g.reserve > 0 || g.magazines > 0))
+    {
+        const int weapon = *(int*)(w + CG_WPN_ID);
+        if (weapon > 0 && weapon < CL_WEAPONS_MAX && CgHudReady())
+            own = *(int*)((unsigned char*)(CL_WEAPONS + g_cgHud.delta) + weapon * CL_WEAPON_SIZE + 0x88);
+        if (own < 1 || own > 999)
+            own = g.reserve > 0 && !strcmp(g_cgCarriers[g.carrier].name, "m249") ? 200 : 0;
+    }
+    if (g.reserve > 0)
+        return g.reserve;
+    const CgTag* tag = g.magazines > 0 ? CgTagOf(CgEdict(w)) : nullptr;
+    return tag ? tag->reserve : 0;
+}
+
 // each frame of the server: what this PC's player has in hand
 static void CfOwnGauges(void* you); // custom_effects.inl
 static float CpGrenadePart(int i);  // custom_powers.inl

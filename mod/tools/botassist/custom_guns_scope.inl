@@ -77,6 +77,8 @@ static void CgHookScope()
     Log("custom guns: the AK-47 Paladin's shot through the scope is %s", ok ? "the mod's, for its guns with a \"scopeShot\"" : "still the game's: mp.dll isn't the expected one");
 }
 
+static int CgReserveOf(const CgDef& g, unsigned char* w, int& own); // custom_guns_ammo.inl
+
 // each frame of whoever holds one
 static void CgScopeFrame(void* e, const CgDef& g, unsigned char* w)
 {
@@ -86,19 +88,25 @@ static void CgScopeFrame(void* e, const CgDef& g, unsigned char* w)
         next[0] = (std::max)(next[0], 0.1f);
     }
     // the ammunition it takes besides its magazine, more than its carrier's: a new one brings it all (what's bought later: CgShotFrame)
-    if (g.reserve > 0 && g.reserveOwn > 0)
+    if (g.reserve > 0 || g.magazines > 0)
     {
+        int own = 0, most = CgReserveOf(g, w, own);
         int type = *(int*)(w + WPN_AMMO_TYPE);
         int* have = type > 0 && type < 0x100 ? (int*)((unsigned char*)PrivateOf(e) + PL_AMMO + type * 4) : nullptr;
         CgTag* tag = have ? CgTagOf(CgEdict(w)) : nullptr;
         if (tag && !tag->stocked)
         {
             tag->stocked = true;
-            if (*have >= g.reserveOwn && *have < g.reserve)
-                *have = g.reserve;
+            if (!most && g.magazines > 0) // (its first magazine, as the game gives it)
+                most = tag->reserve = (std::min)(999, g.magazines * *(int*)(w + WPN_CLIP));
+            if (own > 0 && *have >= own && *have < most)
+                *have = most;
+            static int told = 0;
+            if (!g.reserveOwn && told++ < 20)
+                Log("custom guns: '%s' takes %d bullets besides its magazine, its carrier %d (it has %d)", g.base.id.c_str(), most, own, *have);
         }
-        if (tag && g.reserve < g.reserveOwn && *have > g.reserve && !(CgModeNow() & 4)) // (fewer: not in the scenarios, where supplies are found)
-            *have = g.reserve;
+        if (tag && most > 0 && most < own && *have > most && !(CgModeNow() & 4)) // (fewer: not in the scenarios, where supplies are found)
+            *have = most;
     }
 }
 

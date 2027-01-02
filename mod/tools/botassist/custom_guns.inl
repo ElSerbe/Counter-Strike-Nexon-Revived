@@ -115,6 +115,7 @@ struct CgDef
     CsShotPtr aura;                // custom_effects.inl
     CsShotPtr scope;               // custom_guns_scope.inl: instead of what its carrier fires through the scope, with more than this part of the health
     float scopeAbove = 0;
+    int magazines = 0;             // ...or as many of these, on a special weapon whose magazine isn't known until it's in hand
     int reserveOwn = 0;            // the most its carrier takes (0: the M249, counted in CgShotFrame)
     std::vector<CfGauge> gauges;
     std::string reloadName, world; // world: its model on the ground
@@ -131,6 +132,7 @@ struct CgTag
     std::string id;
     bool filled = false;  // its first magazine was made ours
     bool stocked = false; // and what it takes besides (custom_guns_scope.inl)
+    int reserve = 0;      // how much that is, when it goes by the magazine of one of the game's special weapons
     int rounds = -1;      // what's left of its altShot's "rounds" (-1: none counted yet)
     float roundAt = 0;    // when there's one more
     int second = -1;      // the special's own (CgTwoPools)
@@ -334,8 +336,8 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.recharge = CgNum(s, "recharge", 0, 0, 600);
     g.price = (int)CgNum(s, "price", 0, 0, 16000);
     g.endless = s && CsFlag(*s, "endlessInScenario", false); // (a grenade may have no "gun")
-    // the ammunition it takes besides its magazine: "reserve", or "magazines" for as many magazines of it (Discord, 2026-12-31). The
-    // game doesn't say how much each of its weapons takes, so it's for the classic ones and the Paladin
+    // the ammunition it takes besides its magazine: "reserve", or "magazines" for as many magazines of it (Discord, 2026-12-31). On the
+    // game's special weapons, what theirs take is asked with the weapon in hand (CgReserveOf)
     static const struct { const char* name; int most, clip; } TAKES[] = {
         { "glock18", 120, 20 }, { "usp", 100, 12 }, { "p228", 52, 13 }, { "deagle", 35, 7 }, { "fiveseven", 100, 20 }, { "elite", 120, 30 },
         { "m3", 32, 8 }, { "xm1014", 32, 7 }, { "tmp", 120, 30 }, { "mac10", 100, 30 }, { "p90", 100, 50 }, { "mp5", 120, 30 }, { "ump45", 100, 25 },
@@ -349,6 +351,13 @@ static bool CgRead(const Jv& w, const CwDef& d)
             if (int n = (int)CgNum(s, "magazines", 0, 0, 99))
                 g.reserve = (std::min)(999, n * (g.magazine > 0 ? g.magazine : t.clip));
         }
+    if (g_cgCarriers[carrier].weapon && g_cgCarriers[carrier].slot <= 2 && !g.reserveOwn)
+    {
+        g.reserve = (int)CgNum(s, "reserve", 0, 0, 999);
+        g.magazines = (int)CgNum(s, "magazines", 0, 0, 99);
+        if (g.magazines > 0 && g.magazine > 0)
+            g.reserve = (std::min)(999, g.magazines * g.magazine);
+    }
     if (const Jv* scope = w.get("scopeShot"))
     {
         g.scope = CsRead(scope, d.id, 0);
@@ -1568,11 +1577,12 @@ static bool CgRoundWaits()
 // client's own prediction needs apart: custom_guns_client.inl), and the buttons are read here. With only an "altShot", the gun keeps the game's
 // shots, reload and idle, and loses its own right button.
 // ammunition bought for a gun that takes more than its carrier: each box of the game's brings as many more
-static void CgReserveMore(const CgDef& g, CgPlayer& s, int* reserve)
+static void CgReserveMore(const CgDef& g, unsigned char* w, CgPlayer& s, int* reserve)
 {
-    const int own = g.reserveOwn ? g.reserveOwn : 200;
-    if (g.reserve > own && reserve && s.reserve >= 0 && *reserve > s.reserve)
-        *reserve = (std::min)(g.reserve, s.reserve + (*reserve - s.reserve) * g.reserve / own);
+    int own = 0;
+    const int most = CgReserveOf(g, w, own);
+    if (most > own && own > 0 && reserve && s.reserve >= 0 && *reserve > s.reserve)
+        *reserve = (std::min)(most, s.reserve + (*reserve - s.reserve) * most / own);
 }
 
 static void CgShotFrame(void* e, int i, int d, unsigned char* w)
@@ -1627,7 +1637,7 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         tag->owner = i;
         tag->life = s.aliveAt;
     }
-    CgReserveMore(g, s, reserve);
+    CgReserveMore(g, w, s, reserve);
     if (g.endless && reserve && *reserve < size && (CgModeNow() & 4))
         *reserve = size;
     s.reserve = reserve ? *reserve : -1;
@@ -2060,11 +2070,11 @@ static void CgPlayerFrame(void* e, int i)
         CgShotFrame(e, i, d, w);
         clip = *(int*)(w + WPN_CLIP);
     }
-    else if (g.reserve > 0) // (the others count it there)
+    else if (g.reserve > 0 || g.magazines > 0) // (the others count it there)
     {
         int type = *(int*)(w + WPN_AMMO_TYPE);
         int* reserve = type > 0 && type < 0x100 ? (int*)((unsigned char*)PrivateOf(e) + PL_AMMO + type * 4) : nullptr;
-        CgReserveMore(g, s, reserve);
+        CgReserveMore(g, w, s, reserve);
         s.reserve = reserve ? *reserve : -1;
     }
     if (g.shot[0])
