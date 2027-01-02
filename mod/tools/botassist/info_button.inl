@@ -7,8 +7,27 @@
 static const DWORD GAMEUI_STATISTIC_PAGE = 0x105977fb, GAMEUI_STATISTIC_RETURN = 0x10597834, GAMEUI_MAIN_FRAME = 0x10b844fc;
 static DWORD g_statisticReturn;
 
+// What the Encyclopedia shows in grey is what its manager hasn't marked as the player's. It looks at the inventory when the table of items
+// comes, at the login, and here the inventory comes after it: everything stayed grey, and nothing at all was left without "Display Unowned
+// Weapons" (#457). So each time the window opens it looks again, with the function the game itself has for it.
+static const DWORD HW_ENCYCLOPEDIA = 0x02ecb9a4, HW_ENCYCLOPEDIA_FILL = 0x02006ea0;
+static void EncyclopediaOwned()
+{
+    static const BYTE code[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 };
+    BYTE* fill = (BYTE*)(HW_ENCYCLOPEDIA_FILL + g_trHw);
+    if (!g_trHw || !Readable(fill, sizeof(code)) || memcmp(fill, code, sizeof(code)))
+        return;
+    void* manager = *(void**)(HW_ENCYCLOPEDIA + g_trHw);
+    if (!Readable(manager, 0xd4))
+        return;
+    DWORD start = GetTickCount();
+    ((void(__thiscall*)(void*))fill)(manager);
+    Log("encyclopedia: what the player has, marked again (%u ms)", GetTickCount() - start);
+}
+
 static void __cdecl OnInfoButton()
 {
+    EncyclopediaOwned();
     typedef void*(__cdecl* PagesFn)();
     void* pages = ((PagesFn)(GAMEUI_PAGE_MANAGER + g_gameUiDelta))();
     typedef void(__thiscall* ShowPageFn)(void*, int);
