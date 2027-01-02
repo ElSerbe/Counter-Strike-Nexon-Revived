@@ -1228,5 +1228,16 @@
  "On its body": "На теле",
  "On its claws": "На когтях",
  "Claws": "Когти",
- "Save the game's, to paint over them...": "Сохранить игровые, чтобы рисовать поверх..."
+ "Save the game's, to paint over them...": "Сохранить игровые, чтобы рисовать поверх...",
+ "Music kits": "Музыкальные наборы",
+ "Music kit": "Музыкальный набор",
+ "The round begins": "Начало раунда",
+ "Your side wins it": "Ваша сторона победила",
+ "Your side loses it": "Ваша сторона проиграла",
+ "Nobody wins it": "Ничья",
+ "You are the best of it": "Вы лучший в раунде",
+ "The game's own": "Из игры",
+ "Songs...": "Песни...",
+ "Its songs go to the Recycle Bin.": "Песни отправятся в корзину.",
+ "How many seconds each one lasts before it fades away. 0: to its end.": "Сколько секунд звучит каждая, прежде чем затихнуть. 0: до конца."
 }

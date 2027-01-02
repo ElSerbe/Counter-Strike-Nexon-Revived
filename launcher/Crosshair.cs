@@ -159,6 +159,7 @@ namespace CsnzLauncher
         public int GunRight, GunForward, GunUp, GunFov = 90, GunWalk = 100, CameraWalk = 100, GunLag, GunCamera = 100;
         public bool GunSide;
         public int Filter = 0; // texture_filter.inl: textures sharp in the distance, 2 to 16
+        public int MvpMusic = 1; // music_kit.inl: the music kit of whoever is the best of the round is heard (cl_mvp_music)
         public int Holes = 1; // bullet_holes.inl: the marks of bullets by what they hit
         public int Hud; // hud_style.inl: 0 as the mode has it, 1 the new HUD, 2 the old one
         public int Shoulder = 1, Third, ThirdBack = 110; // view_third.inl: the camera of third person (0 as the game, 1 right, 2 left); in every mode; how far behind
@@ -206,6 +207,7 @@ namespace CsnzLauncher
                     case "combos": v.Combos = Math.Max(0, Math.Min(2, n)); break;
                     case "hud": v.Hud = Math.Max(0, Math.Min(2, n)); break;
                     case "filter": v.Filter = Math.Max(0, Math.Min(16, n)); break;
+                    case "mvp_music": v.MvpMusic = Math.Max(0, Math.Min(1, n)); break;
                     case "holes": v.Holes = Math.Max(0, Math.Min(1, n)); break;
                     case "fov_angle": case "fov_horplus": case "fov_lerp": v.Fov.Add(l[0].Trim() + "=" + l[1].Trim() + "\r\n"); break;
                 }
@@ -221,7 +223,7 @@ namespace CsnzLauncher
                 "\r\ncrosshair_amount=" + Amount + "\r\ncrosshair_stretch=" + Stretch + "\r\ncrosshair_jump=" + Jump + "\r\ncrosshair_close=" + Close +
                 "\r\ngun_right=" + GunRight + "\r\ngun_forward=" + GunForward + "\r\ngun_up=" + GunUp + "\r\ngun_fov=" + GunFov + "\r\ngun_walk=" + GunWalk + "\r\ngun_walk_style=" + (GunSide ? "side" : "game") +
                 "\r\ncamera_walk=" + CameraWalk + "\r\ngun_lag=" + GunLag + "\r\ngun_camera=" + GunCamera +
-                "\r\ntracers=" + Tracers + "\r\nfeet=" + Feet + "\r\ncombos=" + Combos + "\r\nholes=" + Holes + "\r\nhud=" + Hud + "\r\nfilter=" + Filter + "\r\nshoulder=" + Shoulder + "\r\nthird=" + Third + "\r\nthird_distance=" + ThirdBack + "\r\n" + string.Concat(Fov), new UTF8Encoding(false));
+                "\r\ntracers=" + Tracers + "\r\nfeet=" + Feet + "\r\ncombos=" + Combos + "\r\nholes=" + Holes + "\r\nmvp_music=" + MvpMusic + "\r\nhud=" + Hud + "\r\nfilter=" + Filter + "\r\nshoulder=" + Shoulder + "\r\nthird=" + Third + "\r\nthird_distance=" + ThirdBack + "\r\n" + string.Concat(Fov), new UTF8Encoding(false));
             if (File.Exists(file))
                 File.Replace(fresh, file, null);
             else

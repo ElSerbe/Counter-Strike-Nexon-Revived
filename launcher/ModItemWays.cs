@@ -31,7 +31,7 @@ namespace CsnzLauncher
         const int DearestItem = 10000;              // the most medals anyone can pay (the server's limit too)
 
         // about what the game's own passes ask for the same kind of thing
-        static int UsualPrice(string kind) => kind == "gun" ? 150 : kind == "knife" ? 100 : kind == "character" ? 175 : kind == "pet" ? 100 : 50;
+        static int UsualPrice(string kind) => kind == "gun" ? 150 : kind == "knife" ? 100 : kind == "character" ? 175 : kind == "pet" ? 100 : kind == "music" ? 75 : 50;
 
         static string ItemChoicesFile(string game) => Path.Combine(Folder(game), ".items.json");
         static bool IsItemWay(string way) => ItemWays.Any(w => w.Way == way);
@@ -67,7 +67,7 @@ namespace CsnzLauncher
         }
 
         public static bool HasItems(Mod m) => !m.Ours && ItemKinds.Any(k => Entries(m, k).Any());
-        static readonly string[] ItemKinds = { "weapons", "characters", "accessories", "pets" };
+        static readonly string[] ItemKinds = { "weapons", "characters", "accessories", "pets", "musicKits" };
 
         // nothing to see: GameBanana has a section of its own for those (GameBanana.cs)
         public static bool OnlySounds(Mod m) => m.Tags.Intersect(new[] { "Sounds", "Music" }).Any() && m.PluginNames.Count == 0 && !m.Tags.Intersect(new[]

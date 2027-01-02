@@ -147,6 +147,8 @@ static bool LobbyTrack(const std::string& track)
     return false;
 }
 
+static bool KtOwnSongs(const std::string& track, bool lobby, std::vector<std::string>& songs); // music_kit.inl: the kit that's on
+
 // the player's file for a track of the game ("" = none). pick: a track is starting (a folder's next song is drawn)
 static std::string OwnMusic(const char* name, bool pick)
 {
@@ -162,6 +164,7 @@ static std::string OwnMusic(const char* name, bool pick)
     if (track.empty() || track.find("..") != std::string::npos)
         return "";
     std::vector<std::string> songs, lobby;
+    if (!KtOwnSongs(track, LobbyTrack(track), songs))
     for (const std::string& mod : ModFolders())
     {
         std::string file = mod + "\\music\\" + track + ".mp3";
@@ -207,7 +210,7 @@ static const char* __fastcall HookedFsLocalPath(void* self, void* edx, const cha
     {
         static int told = 0;
         if (told++ < 40)
-            Log("music: %s -> %s", name, own.c_str() + ModsRootDir().size() + 1);
+            Log("music: %s -> %s", name, own.c_str() + (own.compare(0, ModsRootDir().size(), ModsRootDir()) ? 0 : ModsRootDir().size() + 1));
         strcpy_s(out, size, own.c_str());
         return out;
     }

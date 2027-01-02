@@ -1,0 +1,28 @@
+{
+	// The project's music kits. "item": its number (/additem 7180); "colors": its picture's. Their prices are in Warbonds.json (the Music
+	// Kits page). "music": for each moment, songs of the game's Bin, which take turns. "seconds": how long a moment's music lasts before
+	// it fades away, where the usual isn't right: start 15, win, lose, draw and mvp 12, defused 10, death 6, and bomb and lobby to their
+	// end ("seconds": { "start": 20 }). After a change: python mod/tools/gen_music_kits.py
+	"kits": [
+		{ "item": 7180, "name": "Scenario Classics", "colors": ["#d8792b", "#5a1f12"],
+			"music": { "start": ["Scenario_Ready"], "win": ["CSO_Result"], "lose": ["Protection_GameOver"], "mvp": ["HS_Scenario_Ready"], "bomb": ["Scenario_Rush"], "lobby": ["Scenario_Normal"] } },
+		{ "item": 7181, "name": "Last Stand", "colors": ["#b8a24a", "#3d3a1c"],
+			"music": { "start": ["Scen_BGM_run_helidown"], "win": ["Scen_BGM_alamo_success"], "lose": ["Scen_BGM_alamo_found"], "mvp": ["Laststand"], "bomb": ["Scen_BGM_alamo_battle"], "death": ["Scen_S7E2_surprise"], "lobby": ["Scen_BGM_alamo_battle_Loop"] } },
+		{ "item": 7182, "name": "Pipeline", "colors": ["#4f8f8b", "#17363f"],
+			"music": { "start": ["Scen_BGM_pipe_intro"], "win": ["Scen_BGM_pipe_success"], "lose": ["Scen_S7E2_chopper_crash"], "mvp": ["Scen_BGM_pipe_getover"], "bomb": ["Scen_BGM_pipe_bomb"], "lobby": ["Scen_BGM_pipe_intro"] } },
+		{ "item": 7183, "name": "Recoil", "colors": ["#8b93a6", "#242a3a"],
+			"music": { "start": ["Scen_BGM_run_intro"], "win": ["Scen_BGM_recoil_success"], "lose": ["Scen_BGM_sand_scud"], "mvp": ["Scen_BGM_recoil_rescuesnip"], "bomb": ["Scen_BGM_recoil_meetsnip"], "lobby": ["Scen_BGM_recoil_intro"] } },
+		{ "item": 7184, "name": "The Rift", "colors": ["#a14be0", "#221046"],
+			"music": { "start": ["ZS_Rift_Start"], "win": ["ZS_Rift_Clear"], "lose": ["ZS_Rift_Fail"], "mvp": ["zombie_rise_start"], "bomb": ["ZS_Rift_Boss"], "lobby": ["ZS_Rift_Play"] } },
+		{ "item": 7185, "name": "Manhunt", "colors": ["#c23b3b", "#2a0d14"],
+			"music": { "start": ["ZHE_start"], "win": ["ZombieZ_Start"], "lose": ["ZHE_chaser"], "mvp": ["zombie_expedite_start"], "bomb": ["ZHE_runaway2"], "lobby": ["ZE_Ambience"] } },
+		{ "item": 7186, "name": "Rex", "colors": ["#7fb23a", "#1f3313"],
+			"music": { "start": ["BGM_start"], "win": ["Scen_BGM_brecon_seenuke"], "lose": ["Zombi_Ambience"], "mvp": ["ZB4_start"], "bomb": ["BGM_Rex_loop"], "lobby": ["BGM_Rex_loop"] } },
+		{ "item": 7187, "name": "Boss Fight", "colors": ["#e0b13a", "#4a1030"],
+			"music": { "start": ["PVE_Standalone_Start"], "win": ["Scen_S8E2_main"], "lose": ["Scen_S8E4_boss"], "mvp": ["Scen_S9E3_boss"], "bomb": ["Scen_S8E3_boss"], "death": ["Scen_S7E2_surprise"], "lobby": ["Scen_S7E4_main", "PVE_Standalone_BGM"] } },
+		{ "item": 7188, "name": "Winter Holidays", "colors": ["#5fb4e6", "#a3243b"],
+			"music": { "start": ["CSO_XMas_Intro"], "win": ["Scenario_XMas"], "mvp": ["sm_start"], "lobby": ["CSO_XMas_Intro", "Scenario_XMas"] } },
+		{ "item": 7189, "name": "Studio Sessions", "colors": ["#46c7b0", "#35408f"],
+			"music": { "start": ["prophunt_Intro_Studio"], "win": ["lobby_studio_bgm"], "lose": ["halloween_STUDIO"], "mvp": ["War_STUDIO"], "bomb": ["prophunt_burningtime_Studio"], "lobby": ["lobby_studio_bgm", "lobby_studio_old_bgm", "China_STUDIO"] } }
+	]
+}

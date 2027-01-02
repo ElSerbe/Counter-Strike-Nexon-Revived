@@ -1226,5 +1226,16 @@
  "On its body": "몸",
  "On its claws": "발톱",
  "Claws": "발톱",
- "Save the game's, to paint over them...": "게임 그림을 저장해서 덧칠하기..."
+ "Save the game's, to paint over them...": "게임 그림을 저장해서 덧칠하기...",
+ "Music kits": "뮤직 키트",
+ "Music kit": "뮤직 키트",
+ "The round begins": "라운드 시작",
+ "Your side wins it": "아군 승리",
+ "Your side loses it": "아군 패배",
+ "Nobody wins it": "무승부",
+ "You are the best of it": "내가 라운드 MVP",
+ "The game's own": "게임 기본",
+ "Songs...": "노래...",
+ "Its songs go to the Recycle Bin.": "노래는 휴지통으로 이동합니다.",
+ "How many seconds each one lasts before it fades away. 0: to its end.": "각 곡이 서서히 사라지기까지의 시간(초). 0: 끝까지."
 }

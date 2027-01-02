@@ -17,6 +17,8 @@ struct MiItem
     bool native = false, nexon = false;
     bool ownModel = false; // the model in others' hands is nobody else's
     std::string kind, id, title, about, like, res, view, player, world;
+    std::string folder;                   // a music kit's songs, from the Mods folder
+    std::map<std::string, float> seconds; // and how long each moment's last
 };
 static std::map<int, MiItem> g_miItems; // filled once, before g_miState is 2
 static volatile LONG g_miState = 0;     // 0 not read, 1 reading, 2 read
@@ -87,6 +89,10 @@ static bool MiAny()
                     const Jv* native = j.get("native");
                     m.native = native && native->b;
                     m.kind = j.str("kind");
+                    m.folder = j.str("folder");
+                    if (const Jv* most = j.get("seconds"))
+                        for (auto& s : most->o)
+                            m.seconds[s.first] = (float)s.second.n;
                     const Jv* ours = j.get("ours"); // (the project's own, botassist_mods: no mark on its id)
                     m.id = ours && ours->b ? j.str("id") : ModId(j.str("id"));
                     m.title = j.str("title");

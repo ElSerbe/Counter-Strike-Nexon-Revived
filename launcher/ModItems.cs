@@ -101,6 +101,8 @@ namespace CsnzLauncher
             public readonly Dictionary<string, string> Textures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             public bool Pictured => ViewPicture != null || PlayerPicture != null || Textures.Count > 0;
             public bool Native;      // an accessory of the game's: the game itself puts it on
+            public string Music = ""; // a music kit's songs (ModMusic.cs), and how long each moment's last
+            public object Seconds;
             public string Res => "csnzmod" + Number.ToString(CultureInfo.InvariantCulture);
         }
 
@@ -272,6 +274,9 @@ namespace CsnzLauncher
                     bool arms = kind == "equipment" || (kind != "costume" && d.ContainsKey("shot"));
                     Add(m, d, new ItemInfo { Kind = arms ? "pet" : "petcostume", Base = arms ? 31 : 8253, Player = Slash(Str(d, "model", 120)) });
                 }
+                foreach (var d in Entries(m, "musicKits"))
+                    if (MusicKit(m, d, log) is ItemInfo kit)
+                        Add(m, d, kit);
                 foreach (var d in Entries(m, "paints"))
                 {
                     var i = new ItemInfo { Kind = "paint", Base = PaintItem, Weapon = PaintedWeapon(d, rows), PictureHide = PictureHide(d) };
@@ -407,6 +412,7 @@ namespace CsnzLauncher
             var items = FindItems(mods, rows, Choices(game), ItemChoices(game), log);
             Number(items, rows, out var ids, out var bases);
 
+            KitPictures(files, log);
             if (items.Count > 0)
             {
                 Bodies(game, items, rows, files, log);
@@ -452,6 +458,7 @@ namespace CsnzLauncher
                 { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "title", i.Title }, { "base", i.Base }, { "res", rows[i.Base][2] }, { "native", i.Native }, { "ours", i.Mod.Ours },
                 { "class", i.Kind == "character" ? int.Parse(rows[i.Base][5]) : 0 }, { "team", i.Kind == "character" ? int.Parse(rows[i.Base][ClassCell]) : 0 },
                 { "weapon", i.Kind == "gun" || i.Kind == "knife" ? int.Parse(rows[i.Base][5]) : 0 }, { "like", i.Like }, { "likeWeapon", i.Kind == "gun" && i.Like != rows[i.Base][2] && guns.TryGetValue(i.Like, out int n) ? n : 0 },
+                { "folder", i.Music }, { "seconds", i.Seconds ?? new Dictionary<string, object>() },
                 { "view", i.View }, { "player", i.Player.Length > 0 ? i.Player : i.Hands ?? "" }, { "world", i.World }, { "about", i.About },
                 { "ownModel", (i.Player.Length > 0 ? files.ContainsKey(i.Player) : i.Hands != null) }, // (nobody else's: a guest knows the weapon by it)
             }).ToList();

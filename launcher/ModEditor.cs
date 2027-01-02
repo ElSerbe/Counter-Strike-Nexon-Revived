@@ -71,7 +71,7 @@ namespace CsnzLauncher
         }
 
         static readonly (string Key, string Title)[] Groups =
-            { ("weapons", "Weapons"), ("paints", "Paints"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("zombies", "Zombies"), ("enemies", "Enemies"), ("plugins", "Plugins"), ("maps", "Maps") };
+            { ("weapons", "Weapons"), ("paints", "Paints"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("musicKits", "Music kits"), ("zombies", "Zombies"), ("enemies", "Enemies"), ("plugins", "Plugins"), ("maps", "Maps") };
         // (their names in the game's menus)
         static readonly (int Id, string Name)[] ModeNames =
         {
@@ -96,6 +96,7 @@ namespace CsnzLauncher
             ("Character", "characters", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/player/joker/joker.mdl\" }"),
             ("Accessory", "accessories", "{ \"id\": ID, \"name\": NAME, \"place\": \"head\", \"model\": \"models/costume/pumpkin_head.mdl\", \"offset\": [0, 0, 12] }"),
             ("Pet", "pets", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/allstar/allstarchicken/allstarchicken.mdl\", \"offset\": [0, 0, 18], \"speed\": 320 }"),
+            ("Music kit", "musicKits", "{ \"id\": ID, \"name\": NAME }"),
             ("Look for the zombies people play", "zombies", "{ \"id\": ID, \"name\": NAME, \"class\": \"normal\" }"),
             ("Enemy", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"heavy_zombi_origin\",\n  \"healthTimes\": 2,\n  \"glow\": [255, 60, 0],\n  \"appears\": { \"chance\": 10 }\n}"),
             ("Enemy that shoots", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"zombi_origin\",\n  \"model\": \"models/player/joker/joker.mdl\",\n  \"shot\": { \"type\": \"projectile\", \"model\": \"sprites/flame_puff01.spr\", \"speed\": 700, \"damage\": 15, \"radius\": 60 },\n  \"shotEvery\": 4,\n  \"appears\": { \"chance\": 10 }\n}"),
@@ -463,8 +464,13 @@ namespace CsnzLauncher
             if (e.Group != "paints")
             {
                 Field(Kind.Choice, "How the player gets it", P("get"), Mods.ItemWays.Select(w => (w.Way, w.Text)).ToArray(), then: Again, none: Mods.ItemWays[0].Text);
-                if (S("get") == "shop")
+                if (S("get") == "shop" || S("get") == "both")
                     Field(Kind.Number, "Price, in medals", P("price"));
+            }
+            if (e.Group == "musicKits")
+            {
+                MusicKit(P);
+                return;
             }
             if (e.Group == "characters")
             {
@@ -616,6 +622,66 @@ namespace CsnzLauncher
                 if (doc.Find(P("shot")) != null)
                     Field(Kind.Number, "Fires at enemies this near", P("range"));
             }
+        }
+
+        // a music kit's songs, each moment's in its folder (ModMusic.cs), and how long they last
+        static readonly (string Key, string Text, int Usual)[] Moments =
+        {
+            ("start", "The round begins", 15), ("win", "Your side wins it", 12), ("lose", "Your side loses it", 12), ("draw", "Nobody wins it", 12), ("mvp", "You are the best of it", 12),
+            ("bomb", "The bomb is planted", 0), ("defused", "The bomb is defused", 10), ("death", "You die", 6), ("lobby", "In the lobby", 0),
+        };
+
+        void MusicKit(Func<object[], object[]> P)
+        {
+            object[] K(params object[] k) => P(k);
+            string folder = Mods.KitFolder(mod, doc.Value(K("id")) as string ?? "", doc.Value(K("folder")) as string ?? "");
+            if (folder == null)
+                return;
+            Flush();
+            foreach (var (key, text, usual) in Moments)
+            {
+                var songs = Mods.KitSongs(folder, key);
+                int at = top;
+                body.Controls.Add(new Label { Text = Lang.T(text), ForeColor = Theme.Text, AutoSize = false, Bounds = new Rectangle(Left, at, 200, 28), TextAlign = ContentAlignment.MiddleLeft });
+                body.Controls.Add(new Label
+                {
+                    Text = songs.Count == 0 ? Lang.T("The game's own") : string.Join(", ", songs.Select(Path.GetFileName)), ForeColor = Theme.Muted, AutoSize = false,
+                    AutoEllipsis = true, Bounds = new Rectangle(Left + 210, at, 190, 28), TextAlign = ContentAlignment.MiddleLeft,
+                });
+                var add = new FlatButton { Text = Lang.T("Songs..."), Font = Theme.Display(15), Bounds = new Rectangle(Left + 406, at, 96, 28), AccessibleName = Lang.T(text) };
+                add.Click += (s, a) =>
+                {
+                    using (var d = new OpenFileDialog { Filter = "MP3 (*.mp3)|*.mp3", Multiselect = true, Title = Lang.T(text) })
+                        if (d.ShowDialog(this) == DialogResult.OK)
+                            Try(() =>
+                            {
+                                Directory.CreateDirectory(Path.Combine(folder, key));
+                                foreach (var f in d.FileNames)
+                                    File.Copy(f, Path.Combine(folder, key, Path.GetFileName(f)), true);
+                                Again();
+                            });
+                };
+                body.Controls.Add(add);
+                if (songs.Count > 0)
+                {
+                    var none = new FlatButton { Text = Lang.T("Remove"), Font = Theme.Display(15), Bounds = new Rectangle(Left + 508, at, 108, 28), AccessibleName = Lang.T(text) };
+                    tips.SetToolTip(none, Lang.T("Its songs go to the Recycle Bin."));
+                    none.Click += (s, a) => Try(() =>
+                    {
+                        foreach (var f in songs)
+                            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(f, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                        Again();
+                    });
+                    body.Controls.Add(none);
+                }
+                top += 34;
+            }
+            top += 6;
+            body.Controls.Add(new Label { Text = Lang.T("How many seconds each one lasts before it fades away. 0: to its end."), ForeColor = Theme.Muted, AutoSize = false, Bounds = new Rectangle(Left, top, 620, 22) });
+            top += 26;
+            foreach (var (key, text, usual) in Moments)
+                if (key != "lobby")
+                    Field(Kind.Number, text, K("seconds", key), fallback: usual.ToString());
         }
 
         // the pictures of it, taken of its model (ModPhotoForm.cs)

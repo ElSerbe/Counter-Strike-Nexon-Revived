@@ -23,18 +23,36 @@ Player models become characters with the first two. In a pack with a folder for 
 
 ## Music
 
-A mod with a `music` folder can be a **music kit**, and needs nothing else. An MP3, or a folder with several to take turns, for each moment you want:
+A **music kit** is an item, as in CS:GO: its owner turns it on with Apply in the inventory (Items), and only one can be on. In the launcher, **Mods > Edit > Add > Music kit** asks for the songs. By hand, in `mod.json`:
 
-| In `music` | When |
-| --- | --- |
-| `match_start` | the round begins |
-| `match_win`, `match_lose`, `match_draw` | your side wins it, loses it, nobody does |
-| `match_mvp` | your side wins it and nobody in it killed more than you. Without it, `match_win` |
-| `match_bomb`, `match_defused` | the bomb is planted, or defused |
-| `match_death` | you die |
-| `Lobby` (a folder) | in the lobby, instead of its theme |
+```json
+"musicKits": [
+  {
+    "id": "nightdrive",
+    "name": "Night Drive",
+    "description": "Synths for the small hours.",
+    "icon": "icons/nightdrive.png",   // 235 x 81; without it, a record
+    "get": "shop", "price": 75,       // or inventory, decoder, both: see "How the player gets it"
+    "seconds": { "start": 20 }        // only where the usual isn't right
+  }
+]
+```
 
-Five to ten seconds are enough. Only whoever has the mod hears it. In the modes with zombies, your side is the one you end the round on.
+and its songs in `music/nightdrive/` (its id, or `"folder": "another"`): an MP3, or a folder with several to take turns, for each moment you want.
+
+| In `music/nightdrive` | When | Lasts |
+| --- | --- | --- |
+| `start` | the round begins | 15 s |
+| `win`, `lose`, `draw` | your side wins it, loses it, nobody does | 12 s |
+| `mvp` | you killed the most of the side that won. Without it, `win` | 12 s |
+| `bomb` | the bomb is planted | to its end |
+| `defused` | the bomb is defused | 10 s |
+| `death` | you die | 6 s |
+| `lobby` | in the lobby, instead of its theme | to its end |
+
+After that long the song fades away; `0` is to its end. What a kit doesn't have stays as the game has it. When the best of the round has a kit with `mvp`, everybody in the room who has that mod hears it (`cl_mvp_music 0` in the console: only your own). In the modes with zombies, your side is the one you end the round on.
+
+**Without an item**, for whoever has the mod on and no kit of their own: the same songs straight in `music`, called `match_start`, `match_win`, `match_lose`, `match_draw`, `match_mvp`, `match_bomb`, `match_defused` and `match_death`, and a folder `Lobby`. They play to their end: five to ten seconds are enough.
 
 ## In the inventory
 

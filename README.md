@@ -443,10 +443,12 @@ on and off, makes a new one with its folders ready, and packs yours into one fil
   navigation mesh: open the map in the navigation mesh editor, press Generate, then Save.
 - **Music**: an MP3 named like one of the game's (the ones in its `Bin` folder) plays instead of it; the songs in
   `music\Lobby` take turns in the lobby.
-- **A music kit**: songs for the moments of a round, a file or a folder of them in `music` with these names: `match_start`, `match_win`, `match_mvp` (you
-  win and killed the most), `match_lose`, `match_draw`, `match_bomb` (it's planted), `match_defused` and `match_death`. Only you hear them, in any
-  room. **More > Lobby music...** puts yours in place without touching a folder
-  (on the same drive they aren't copied, so they take no more room), and its **No music** leaves the lobby without its theme.
+  **More > Lobby music...** puts yours in place without touching a folder (on the same drive they aren't copied, so they take no more room), and its
+  **No music** leaves the lobby without its theme.
+- **Music kits**: as in CS:GO, items that put their music to the start of the round, winning or losing it, being the best of it, the bomb, your death and
+  the lobby. Ten are in the shop (**Music Kits**), made of the game's own songs; their numbers are 7180 to 7189 (`/additem 7180`). **Inventory > Items >
+  Apply** turns one on, **Cancel** off. When somebody with a kit is the best of the round, everybody in the room hears theirs (`cl_mvp_music 0`, in the
+  console: only yours). A mod can bring its own: **Mods > Edit > Add > Music kit**.
 - **Your own maps**: the launcher's **Map Editor** button (next to Mods) is for maps made with J.A.C.K., Hammer 3.5 or
   TrenchBroom. It takes the game's textures, models, sprites, skies, sounds and maps out of your own copy, with its own entities (`csnz.fgd`), for the editor, starts new maps from a
   template (team map, Human Scenario or Zombie Scenario), compiles a `.map` into one of your mods with the compile tools you

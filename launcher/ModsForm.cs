@@ -519,7 +519,7 @@ namespace CsnzLauncher
             if (i.Description.Length > 0)
                 lines.Add("\n" + i.Description);
             if (i.Mod != null)
-                foreach (var (what, names) in new[] { ("Maps", i.Mod.MapNames), ("Studio Maps", i.Mod.StudioNames), ("Weapons", i.Mod.WeaponNames), ("Characters", i.Mod.CharacterNames), ("Accessories", i.Mod.AccessoryNames), ("Pets", i.Mod.PetNames), ("Zombies", i.Mod.ZombieNames), ("Enemies", i.Mod.EnemyNames), ("Paints", i.Mod.PaintNames), ("HUDs", i.Mod.HudNames), ("Music", i.Mod.SongNames) })
+                foreach (var (what, names) in new[] { ("Maps", i.Mod.MapNames), ("Studio Maps", i.Mod.StudioNames), ("Weapons", i.Mod.WeaponNames), ("Characters", i.Mod.CharacterNames), ("Accessories", i.Mod.AccessoryNames), ("Pets", i.Mod.PetNames), ("Zombies", i.Mod.ZombieNames), ("Enemies", i.Mod.EnemyNames), ("Paints", i.Mod.PaintNames), ("HUDs", i.Mod.HudNames), ("Music kits", i.Mod.KitNames), ("Music", i.Mod.SongNames) })
                     if (names.Count > 0)
                         lines.Add("\n" + Lang.T(what) + ": " + string.Join(", ", names.Take(40)) + (names.Count > 40 ? "..." : ""));
 

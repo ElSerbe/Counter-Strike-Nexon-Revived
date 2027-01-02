@@ -351,6 +351,18 @@
 			]
 		},
 		{
+			// (the kits are in MusicKits.json; tools/gen_music_kits.py makes their rows, texts and pictures)
+			"ID": 71, "Name": "Music Kits", "Type": "Supply", "Cost": 0,
+			"Description": "Music for your matches, as in CS:GO: the round's start, winning or losing it, the bomb, the lobby... Turn one on with Apply in your inventory (Items). When you are the best of a round, everybody hears yours.",
+			"Image": "", "Background": "resource/maploading/loadingbg_de_vegas.tga", "Theme": ["#14122b", "#8f7bff"],
+			"Pages": [
+				{ "Unlock": 0, "Title": "Songs of the game", "Items": [
+					{ "ItemID": 7180, "Cost": 75 }, { "ItemID": 7181, "Cost": 75 }, { "ItemID": 7182, "Cost": 75 }, { "ItemID": 7183, "Cost": 75 }, { "ItemID": 7184, "Cost": 75 },
+					{ "ItemID": 7185, "Cost": 75 }, { "ItemID": 7186, "Cost": 75 }, { "ItemID": 7187, "Cost": 75 }, { "ItemID": 7188, "Cost": 75 }, { "ItemID": 7189, "Cost": 75 }
+				] }
+			]
+		},
+		{
 			"ID": 15, "Name": "Korean 707 Commando", "Type": "Faction", "Cost": 10,
 			"Description": "Gear up like the ROK Army's 707th Special Mission Group, with Korean-made K-series weapons.",
 			"Image": "shop/promo/warbond-15.png", "Art": "gfx/vgui/707.tga", "Theme": ["#0d1626", "#4f8dff"],
