@@ -1,6 +1,6 @@
 # Item IDs
 
-Every item of the game with its number, and how to get it: 3820 items.
+Every item of the game with its number, and how to get it: 3830 items.
 
 ## Put an item in your inventory
 
@@ -71,6 +71,6 @@ give 14
 
 - [Skill Perks](Skill-Perks.md) (27)
 - [Zombie Scenario add-ons](Zombie-Scenario-add-ons.md) (28)
-- [Passes, boosts and other items](Passes-boosts-and-other-items.md) (309)
+- [Passes, boosts and other items](Passes-boosts-and-other-items.md) (319)
 
 *Made by [`gen_item_wiki.py`](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/mod/tools/gen_item_wiki.py) from the game's own item list. Something wrong? [Tell us](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues).*

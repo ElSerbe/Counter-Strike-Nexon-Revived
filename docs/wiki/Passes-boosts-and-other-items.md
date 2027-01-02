@@ -1,6 +1,6 @@
 # Passes, boosts and other items
 
-309 items. [Home](Home.md): how to use the commands.
+319 items. [Home](Home.md): how to use the commands.
 
 | ID | Name | Internal name | Put it in your inventory |
 | --- | --- | --- | --- |
@@ -229,6 +229,16 @@
 | 3616 | Defensive Measures: Megalodon Ground Bite | `zbs_Clue_rendezvous_boss01` | `/additem 3616` |
 | 3617 | Defensive Measures: Megalodon Charge | `zbs_Clue_rendezvous_boss02` | `/additem 3617` |
 | 3618 | Defensive Measures: Megalodon Bomb | `zbs_Clue_rendezvous_boss03` | `/additem 3618` |
+| 7180 | Music Kit \| Scenario Classics | `musickit7180` | `/additem 7180` |
+| 7181 | Music Kit \| Last Stand | `musickit7181` | `/additem 7181` |
+| 7182 | Music Kit \| Pipeline | `musickit7182` | `/additem 7182` |
+| 7183 | Music Kit \| Recoil | `musickit7183` | `/additem 7183` |
+| 7184 | Music Kit \| The Rift | `musickit7184` | `/additem 7184` |
+| 7185 | Music Kit \| Manhunt | `musickit7185` | `/additem 7185` |
+| 7186 | Music Kit \| Rex | `musickit7186` | `/additem 7186` |
+| 7187 | Music Kit \| Boss Fight | `musickit7187` | `/additem 7187` |
+| 7188 | Music Kit \| Winter Holidays | `musickit7188` | `/additem 7188` |
+| 7189 | Music Kit \| Studio Sessions | `musickit7189` | `/additem 7189` |
 | 8007 | China theme package | `vxlchinatheme` | `/additem 8007` |
 | 8008 | Maple story theme package | `vxlmapletheme` | `/additem 8008` |
 | 8076 | Christmas-Themed package | `vxlchristmastheme` | `/additem 8076` |
